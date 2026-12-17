@@ -1,0 +1,95 @@
+import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { DayLog, Entry, Meal, Activity, Targets, DEFAULT_TARGETS, emptyDay, uid, nowTime } from './engine';
+import { registerFood, Food } from './data/foods';
+
+export const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const addDays = (key: string, n: number) => { const [y, m, d] = key.split('-').map(Number); const dt = new Date(y, m - 1, d + n); return dayKey(dt); };
+export const todayKey = () => dayKey(new Date());
+export const relLabel = (key: string) => { const t = todayKey(); if (key === t) return 'Today'; if (key === addDays(t, -1)) return 'Yesterday'; if (key === addDays(t, 1)) return 'Tomorrow'; return ''; };
+export const fmtDate = (key: string, opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', opts); };
+
+export type Prefs = { recs: boolean; reminders: boolean; metric: boolean; watch: boolean };
+
+type State = {
+  days: Record<string, DayLog>;
+  day: string; // selected day
+  mealSel: Meal;
+  targets: Targets;
+  prefs: Prefs;
+  list: Record<string, boolean>; // shopping list
+  devices: Record<string, boolean>;
+  customFoods: Record<string, Food>;
+  pendingLog: boolean;
+  logPulse: number; // increments to play the tab-bar check
+  seeded: boolean;
+  // actions
+  getDay: (k?: string) => DayLog;
+  setDay: (k: string) => void;
+  setMeal: (m: Meal) => void;
+  toggleFood: (foodId: string, dayK?: string) => boolean; // returns new logged state
+  isAdded: (foodId: string, dayK?: string) => boolean;
+  removeEntry: (entryId: string, dayK?: string) => void;
+  addWater: (oz: number, dayK?: string) => void;
+  addActivity: (a: Omit<Activity, 'id' | 'time' | 'source'>, dayK?: string) => void;
+  finishLogging: () => void;
+  setTarget: (k: keyof Targets, v: number) => void;
+  setPref: (k: keyof Prefs, v: boolean) => void;
+  toggleList: (id: string) => void;
+  toggleDevice: (id: string) => void;
+  saveCustomFood: (f: Food) => void;
+  seed: () => void;
+};
+
+const mealForNow = (): Meal => { const h = new Date().getHours(); return h < 11 ? 'Breakfast' : h < 15 ? 'Lunch' : h < 18 ? 'Snack' : 'Dinner'; };
+
+export const useApp = create<State>()(
+  persist(
+    (set, get) => ({
+      days: {}, day: todayKey(), mealSel: mealForNow(), targets: DEFAULT_TARGETS,
+      prefs: { recs: true, reminders: true, metric: false, watch: true }, list: {}, devices: {}, customFoods: {},
+      pendingLog: false, logPulse: 0, seeded: false,
+      getDay: (k) => get().days[k ?? get().day] ?? emptyDay(),
+      setDay: (k) => set({ day: k }),
+      setMeal: (m) => set({ mealSel: m }),
+      isAdded: (foodId, k) => (get().days[k ?? get().day]?.entries ?? []).some((e) => e.foodId === foodId && e.isNew),
+      toggleFood: (foodId, k) => {
+        const key = k ?? get().day; const d = { ...(get().days[key] ?? emptyDay()) };
+        const existing = d.entries.find((e) => e.foodId === foodId && e.isNew);
+        if (existing) { d.entries = d.entries.filter((e) => e !== existing); set({ days: { ...get().days, [key]: d } }); return false; }
+        const e: Entry = { id: uid(), foodId, meal: get().mealSel, time: 'Now', servings: 1, isNew: true };
+        d.entries = [...d.entries, e];
+        set({ days: { ...get().days, [key]: d }, pendingLog: true });
+        return true;
+      },
+      removeEntry: (id, k) => { const key = k ?? get().day; const d = { ...(get().days[key] ?? emptyDay()) }; d.entries = d.entries.filter((e) => e.id !== id); set({ days: { ...get().days, [key]: d } }); },
+      addWater: (oz, k) => { const key = k ?? get().day; const d = { ...(get().days[key] ?? emptyDay()) }; d.waterOz += oz; set({ days: { ...get().days, [key]: d }, logPulse: get().logPulse + 1 }); },
+      addActivity: (a, k) => { const key = k ?? get().day; const d = { ...(get().days[key] ?? emptyDay()) }; d.activities = [...d.activities, { ...a, id: uid(), time: nowTime(), source: 'manual' }]; set({ days: { ...get().days, [key]: d }, logPulse: get().logPulse + 1 }); },
+      finishLogging: () => { if (get().pendingLog) set({ pendingLog: false, logPulse: get().logPulse + 1 }); },
+      setTarget: (k, v) => set({ targets: { ...get().targets, [k]: v } }),
+      setPref: (k, v) => set({ prefs: { ...get().prefs, [k]: v } }),
+      toggleList: (id) => set({ list: { ...get().list, [id]: !get().list[id] } }),
+      toggleDevice: (id) => set({ devices: { ...get().devices, [id]: !get().devices[id] } }),
+      saveCustomFood: (f) => { registerFood(f); set({ customFoods: { ...get().customFoods, [f.id]: f } }); },
+      seed: () => {
+        if (get().seeded) return;
+        const t = todayKey(), y = addDays(t, -1);
+        const E = (foodId: string, meal: Meal, time: string): Entry => ({ id: uid(), foodId, meal, time, servings: 1 });
+        set({
+          seeded: true,
+          days: {
+            [t]: { entries: [E('greek-yogurt', 'Breakfast', '08:10'), E('blueberries', 'Breakfast', '08:10'), E('walnuts', 'Breakfast', '08:10'), E('salmon-bowl', 'Lunch', '12:40'), E('kefir', 'Snack', '15:30')], waterOz: 40, activities: [{ id: uid(), type: 'Run', minutes: 45, intensity: 'Vigorous', kcal: 520, source: 'watch', time: '7:10 AM' }] },
+            [y]: { entries: [E('overnight-oats', 'Breakfast', '08:00'), E('banana', 'Breakfast', '08:00'), E('lentil-soup', 'Lunch', '13:10'), E('tofu-stirfry', 'Dinner', '19:30'), E('brown-rice', 'Dinner', '19:30')], waterOz: 88, activities: [{ id: uid(), type: 'Strength', minutes: 50, intensity: 'Moderate', kcal: 310, source: 'watch', time: '6:30 PM' }] },
+          },
+        });
+      },
+    }),
+    {
+      name: 'bioactive-v1',
+      storage: createJSONStorage(() => AsyncStorage),
+      partialize: (s) => ({ days: s.days, targets: s.targets, prefs: s.prefs, list: s.list, devices: s.devices, customFoods: s.customFoods, seeded: s.seeded }),
+      onRehydrateStorage: () => (s) => { if (s) Object.values(s.customFoods || {}).forEach(registerFood); },
+    },
+  ),
+);

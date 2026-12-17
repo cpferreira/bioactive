@@ -1,0 +1,83 @@
+// Live food lookup: USDA FoodData Central (search + UPC) with Open Food Facts as barcode fallback.
+// Set EXPO_PUBLIC_USDA_KEY in .env (free key from api.data.gov). DEMO_KEY works but is rate-limited.
+import { Food, MICROS, PILLARS } from './data/foods';
+
+const KEY = process.env.EXPO_PUBLIC_USDA_KEY || 'DEMO_KEY';
+const FDC = 'https://api.nal.usda.gov/fdc/v1';
+// FDC nutrient numbers in MICROS order
+const MICRO_NUM = ['320', '415', '418', '401', '328', '323', '430', '435', '406', '405', '404', '301', '312', '303', '304', '315', '305', '306', '317', '309'];
+const UNITS = ['µg', 'mg', 'µg', 'mg', 'µg', 'mg', 'µg', 'µg', 'mg', 'mg', 'mg', 'mg', 'mg', 'mg', 'mg', 'mg', 'mg', 'mg', 'µg', 'mg'];
+const DEC = [0, 1, 1, 0, 1, 1, 0, 0, 1, 1, 1, 0, 2, 1, 0, 1, 0, 0, 0, 1];
+
+export type SearchHit = { fdcId: number; title: string; brand: string; kcal: number; serving: string };
+
+const titleCase = (s: string) => s.toLowerCase().replace(/(^|[\s,(])([a-z])/g, (_, a, b) => a + b.toUpperCase());
+const fmt = (v: number, i: number) => (v > 0 && v < Math.pow(10, -DEC[i]) / 2 ? 'Trace' : `${v.toFixed(DEC[i]).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} ${UNITS[i]}`);
+
+function nutrientMap(list: any[]): Record<string, number> {
+  const m: Record<string, number> = {};
+  for (const n of list || []) {
+    const num = n.nutrientNumber ?? n.nutrient?.number; const v = n.value ?? n.amount;
+    if (num && typeof v === 'number') m[String(num)] = v;
+  }
+  return m;
+}
+
+function servingInfo(d: any): { grams: number; label: string } {
+  if (d.servingSize && /^(g|ml|grm|mlt)$/i.test(d.servingSizeUnit || '')) {
+    const u = /^(ml|mlt)$/i.test(d.servingSizeUnit) ? 'ml' : 'g';
+    return { grams: d.servingSize, label: d.householdServingFullText ? `${d.householdServingFullText} (${Math.round(d.servingSize)} ${u})` : `${Math.round(d.servingSize)} ${u}` };
+  }
+  return { grams: 100, label: '100 g' };
+}
+
+export function toFood(d: any, source = 'USDA FoodData Central'): Food {
+  const n = nutrientMap(d.foodNutrients); const { grams, label } = servingInfo(d); const k = grams / 100;
+  const micros = MICRO_NUM.map((num, i) => fmt((n[num] ?? (num === '435' ? n['417'] ?? 0 : 0)) * k, i));
+  const title = titleCase(d.description || 'Food');
+  return {
+    id: `fdc-${d.fdcId}`, title, log: `${title} · ${label}`, brand: d.brandOwner || d.brandName || 'Typical product', serving: label, source,
+    kcal: Math.round((n['208'] ?? 0) * k), protein: Math.round((n['203'] ?? 0) * k), carbs: Math.round((n['205'] ?? 0) * k), fat: Math.round((n['204'] ?? 0) * k), fiber: Math.round((n['291'] ?? 0) * k),
+    micros, pts: Object.fromEntries(PILLARS.map((p) => [p, 0])) as any, safety: -1, flags: [], ok: d.ingredients ? String(d.ingredients).split(/,\s*/).slice(0, 8).map(titleCase) : [],
+    compounds: {} as any, origin: 'usda',
+  };
+}
+
+export async function searchFoods(q: string): Promise<SearchHit[]> {
+  if (q.trim().length < 2) return [];
+  const r = await fetch(`${FDC}/foods/search?api_key=${KEY}&pageSize=15&dataType=Foundation,SR%20Legacy,Branded&query=${encodeURIComponent(q)}`);
+  if (!r.ok) throw new Error(`USDA ${r.status}`);
+  const j = await r.json();
+  return (j.foods || []).map((d: any) => {
+    const n = nutrientMap(d.foodNutrients); const s = servingInfo(d);
+    return { fdcId: d.fdcId, title: titleCase(d.description), brand: d.brandOwner || '', kcal: Math.round((n['208'] ?? 0) * (s.grams / 100)), serving: s.label };
+  });
+}
+
+export async function getFoodDetail(fdcId: number): Promise<Food> {
+  const r = await fetch(`${FDC}/food/${fdcId}?api_key=${KEY}`);
+  if (!r.ok) throw new Error(`USDA ${r.status}`);
+  return toFood(await r.json());
+}
+
+// Barcode: USDA branded by UPC first, then Open Food Facts.
+export async function lookupBarcode(upc: string): Promise<Food | null> {
+  try {
+    const r = await fetch(`${FDC}/foods/search?api_key=${KEY}&dataType=Branded&pageSize=1&query=${upc}`);
+    const j = await r.json(); const d = (j.foods || []).find((x: any) => String(x.gtinUpc || '').replace(/^0+/, '') === upc.replace(/^0+/, ''));
+    if (d) return toFood(await (await fetch(`${FDC}/food/${d.fdcId}?api_key=${KEY}`)).json(), 'Barcode matched · USDA Branded Foods');
+  } catch {}
+  try {
+    const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${upc}.json`);
+    const j = await r.json(); if (j.status !== 1) return null; const p = j.product; const nm = p.nutriments || {};
+    const per = p.serving_quantity ? p.serving_quantity / 100 : 1; const label = p.serving_size || '100 g';
+    const g = (k: string) => (nm[`${k}_serving`] ?? (nm[`${k}_100g`] ?? 0) * per) as number;
+    const micros = MICROS.map(() => '0 µg');
+    const title = p.product_name || 'Scanned product';
+    return {
+      id: `off-${upc}`, title, log: `${title} · ${label}`, brand: p.brands || 'Scanned product', serving: label, source: 'Barcode matched · Open Food Facts',
+      kcal: Math.round(g('energy-kcal')), protein: Math.round(g('proteins')), carbs: Math.round(g('carbohydrates')), fat: Math.round(g('fat')), fiber: Math.round(g('fiber')),
+      micros, pts: Object.fromEntries(PILLARS.map((x) => [x, 0])) as any, safety: -1, flags: [], ok: (p.ingredients_text || '').split(/,\s*/).filter(Boolean).slice(0, 8), compounds: {} as any, origin: 'off',
+    };
+  } catch { return null; }
+}

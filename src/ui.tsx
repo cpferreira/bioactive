@@ -1,0 +1,179 @@
+import React, { useEffect, useRef } from 'react';
+import { View, Text, Pressable, ScrollView, Animated, Easing, Modal, StyleSheet, ViewStyle, TextStyle, Dimensions } from 'react-native';
+import Svg, { Path, Circle, Line } from 'react-native-svg';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
+import { C, T, S } from './theme';
+
+// ---------- text ----------
+export const Tx = ({ s, style, children, numberOfLines }: { s: keyof typeof T; style?: TextStyle | TextStyle[]; children: React.ReactNode; numberOfLines?: number }) => (
+  <Text style={[T[s] as TextStyle, style as any]} numberOfLines={numberOfLines}>{children}</Text>
+);
+
+// ---------- icons ----------
+export const Chevron = ({ dir = 'right', color = C.muted, size = 8 }: { dir?: 'right' | 'left' | 'down' | 'up'; color?: string; size?: number }) => {
+  const rot = { right: 0, down: 90, left: 180, up: 270 }[dir];
+  return (
+    <Svg width={size} height={size * 1.6} viewBox="0 0 5 8" style={{ transform: [{ rotate: `${rot}deg` }] }}>
+      <Path d="M1 1 L4 4 L1 7" stroke={color} strokeWidth={1} fill="none" />
+    </Svg>
+  );
+};
+
+// ---------- layout ----------
+export function Screen({ children, back, right, tabBar = true, scroll = true }: { children: React.ReactNode; back?: boolean | string; right?: React.ReactNode; tabBar?: boolean; scroll?: boolean }) {
+  const ins = useSafeAreaInsets();
+  const Body = scroll ? ScrollView : View;
+  return (
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <View style={{ paddingTop: ins.top + 4, paddingHorizontal: S.pad, paddingBottom: back ? 12 : 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        {back ? (
+          <Pressable hitSlop={12} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}>
+            <Tx s="label" style={{ color: C.ink }}>← Back</Tx>
+          </Pressable>
+        ) : <View />}
+        {typeof right === 'string' ? <Tx s="label" style={{ color: C.ink }}>{right}</Tx> : right}
+      </View>
+      <Body contentContainerStyle={{ paddingHorizontal: S.pad, paddingBottom: tabBar ? 120 : 40 }} style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+        {children}
+      </Body>
+    </View>
+  );
+}
+
+export const Title = ({ children, sub }: { children: React.ReactNode; sub?: string }) => (
+  <View style={{ paddingTop: 8 }}>
+    <Tx s="title">{children}</Tx>
+    {sub ? <Tx s="label" style={{ marginTop: 8 }}>{sub}</Tx> : null}
+  </View>
+);
+
+// Full-bleed rule with a label row below it; 24px above the rule.
+export const Section = ({ label, right, onRight, first }: { label: string; right?: string; onRight?: () => void; first?: boolean }) => (
+  <View style={{ paddingTop: first ? 24 : S.sectionGap }}>
+    <View style={{ height: 1, backgroundColor: C.line, marginHorizontal: -S.pad }} />
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingTop: 12, paddingBottom: 4 }}>
+      <Tx s="label">{label}</Tx>
+      {right ? (onRight ? <Pressable onPress={onRight}><Tx s="label" style={{ color: C.ink }}>{right}</Tx></Pressable> : <Tx s="label">{right}</Tx>) : null}
+    </View>
+  </View>
+);
+
+export function Row({ title, caption, value, onPress, chevron, right, divider = true, style }: { title: string; caption?: string; value?: string; onPress?: () => void; chevron?: boolean; right?: React.ReactNode; divider?: boolean; style?: ViewStyle }) {
+  return (
+    <Pressable onPress={onPress} disabled={!onPress} style={[{ flexDirection: 'row', alignItems: 'center', paddingVertical: S.rowPad, borderBottomWidth: divider ? 1 : 0, borderColor: C.line, gap: 12 }, style]}>
+      <View style={{ flex: 1 }}>
+        <Tx s="row">{title}</Tx>
+        {caption ? <Tx s="desc" style={{ marginTop: 2 }}>{caption}</Tx> : null}
+      </View>
+      {value ? <Tx s="rowValue">{value}</Tx> : null}
+      {right}
+      {chevron ? <Chevron /> : null}
+    </Pressable>
+  );
+}
+
+// Dashed track with accent fill (percent 0..1+)
+export const Bar = ({ pct, style }: { pct: number; style?: ViewStyle }) => (
+  <View style={[{ height: 2, marginTop: 10 }, style]}>
+    <View style={{ position: 'absolute', left: 0, right: 0, top: 0.5, borderTopWidth: 1, borderColor: C.muted, borderStyle: 'dashed', opacity: 0.6 }} />
+    <View style={{ height: 2, width: `${Math.max(0, Math.min(1, pct)) * 100}%`, backgroundColor: C.accent }} />
+  </View>
+);
+
+export const Ring = ({ size, value, stroke = 2, children }: { size: number; value: number; stroke?: number; children?: React.ReactNode }) => {
+  const r = (size - stroke) / 2; const c = 2 * Math.PI * r; const v = Math.max(0, Math.min(100, value));
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Svg width={size} height={size} style={{ position: 'absolute' }}>
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={C.track} strokeWidth={stroke} fill={C.bg} />
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={C.accent} strokeWidth={stroke} fill="none" strokeDasharray={`${(c * v) / 100} ${c}`} rotation={-90} originX={size / 2} originY={size / 2} />
+      </Svg>
+      {children}
+    </View>
+  );
+};
+
+export const Button = ({ label, onPress, style }: { label: string; onPress?: () => void; style?: ViewStyle }) => (
+  <Pressable onPress={onPress} style={[{ borderWidth: 1, borderColor: C.ink, paddingVertical: 18, alignItems: 'center', marginTop: 24 }, style]}>
+    <Tx s="button">[ {label} ]</Tx>
+  </Pressable>
+);
+
+export const Chips = <K extends string>({ items, value, onChange }: { items: K[]; value: K; onChange: (k: K) => void }) => (
+  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 16 }}>
+    {items.map((k) => (
+      <Pressable key={k} onPress={() => onChange(k)} style={{ borderWidth: 1, borderColor: k === value ? C.ink : C.line, paddingHorizontal: 12, paddingVertical: 8 }}>
+        <Tx s="label" style={{ color: k === value ? C.ink : C.muted }}>{k}</Tx>
+      </Pressable>
+    ))}
+  </View>
+);
+
+export function Switch({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+  const a = useRef(new Animated.Value(on ? 1 : 0)).current;
+  useEffect(() => { Animated.timing(a, { toValue: on ? 1 : 0, duration: 200, useNativeDriver: false }).start(); }, [on]);
+  return (
+    <Pressable onPress={() => onChange(!on)} style={{ width: 40, height: 22, borderRadius: 11, borderWidth: 1, borderColor: on ? C.accent : C.line, backgroundColor: on ? C.accent : 'transparent', justifyContent: 'center' }}>
+      <Animated.View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: on ? C.bg : C.muted, marginLeft: a.interpolate({ inputRange: [0, 1], outputRange: [2, 20] }) }} />
+    </Pressable>
+  );
+}
+
+// ---------- the plus → check morph (two strokes rotate and reshape) ----------
+export function PlusCheck({ checked, size = 32, filledWhenChecked = true, progress }: { checked: boolean; size?: number; filledWhenChecked?: boolean; progress?: Animated.Value }) {
+  const own = useRef(new Animated.Value(checked ? 1 : 0)).current;
+  const p = progress ?? own;
+  useEffect(() => { if (!progress) Animated.spring(own, { toValue: checked ? 1 : 0, useNativeDriver: false, friction: 7, tension: 90 }).start(); }, [checked]);
+  const k = size / 40;
+  const bar = (w0: number, h0: number, x0: number, y0: number, w1: number, h1: number, x1: number, y1: number) => ({
+    position: 'absolute' as const,
+    width: p.interpolate({ inputRange: [0, 1], outputRange: [w0 * k, w1 * k] }),
+    height: p.interpolate({ inputRange: [0, 1], outputRange: [h0 * k, h1 * k] }),
+    left: p.interpolate({ inputRange: [0, 1], outputRange: [(x0 - w0 / 2) * k, (x1 - w1 / 2) * k] }),
+    top: p.interpolate({ inputRange: [0, 1], outputRange: [(y0 - h0 / 2) * k, (y1 - h1 / 2) * k] }),
+    transform: [{ rotate: p.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '45deg'] }) }],
+    borderRadius: 1,
+    backgroundColor: filledWhenChecked ? (p.interpolate({ inputRange: [0, 0.5, 1], outputRange: [C.ink, C.ink, C.bg] }) as any) : C.ink,
+  });
+  return (
+    <Animated.View style={{ width: size, height: size, borderWidth: 1, borderColor: filledWhenChecked ? (p.interpolate({ inputRange: [0, 1], outputRange: [C.line, C.ink] }) as any) : C.ink, backgroundColor: filledWhenChecked ? (p.interpolate({ inputRange: [0, 1], outputRange: ['rgba(242,239,233,0)', C.ink] }) as any) : 'transparent' }}>
+      {/* long leg (was vertical) and short leg (was horizontal) */}
+      <Animated.View style={bar(1, 14, 20, 20, 1.6, 12.4, 22.3, 20.2)} />
+      <Animated.View style={bar(14, 1, 20, 20, 6, 1.6, 16, 22.6)} />
+    </Animated.View>
+  );
+}
+
+// ---------- bottom sheet: dimmed + blurred-looking scrim, slides up ----------
+export function Sheet({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: React.ReactNode }) {
+  const a = useRef(new Animated.Value(0)).current;
+  const ins = useSafeAreaInsets();
+  const [mounted, setMounted] = React.useState(visible);
+  useEffect(() => {
+    if (visible) { setMounted(true); Animated.timing(a, { toValue: 1, duration: 450, easing: Easing.bezier(0.32, 0.72, 0, 1), useNativeDriver: true }).start(); }
+    else Animated.timing(a, { toValue: 0, duration: 250, easing: Easing.out(Easing.quad), useNativeDriver: true }).start(() => setMounted(false));
+  }, [visible]);
+  if (!mounted) return null;
+  const H = Dimensions.get('window').height;
+  return (
+    <Modal transparent visible animationType="none" onRequestClose={onClose}>
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: C.scrim, opacity: a }]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+      </Animated.View>
+      <Animated.View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: C.bg, borderTopWidth: 1, borderColor: C.line, paddingHorizontal: S.pad, paddingTop: 20, paddingBottom: ins.bottom + 24, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [H, 0] }) }] }}>
+        {children}
+      </Animated.View>
+    </Modal>
+  );
+}
+
+export const SheetTop = ({ label, onClose, closeLabel = 'Close' }: { label: string; onClose: () => void; closeLabel?: string }) => (
+  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 }}>
+    <Tx s="label">{label}</Tx>
+    <Pressable hitSlop={12} onPress={onClose}><Tx s="label" style={{ color: C.ink }}>{closeLabel}</Tx></Pressable>
+  </View>
+);
+
+export const Divider = () => <View style={{ height: 1, backgroundColor: C.line }} />;
+export const Dashed = () => <Svg height={1} width="100%"><Line x1="0" y1="0.5" x2="100%" y2="0.5" stroke={C.muted} strokeDasharray="2 3" /></Svg>;
