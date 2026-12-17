@@ -24,6 +24,14 @@ export type Food = {
   ok: string[];
   compounds: Record<Pillar, [string, Level][]>;
   origin?: 'bundled' | 'usda' | 'off';
+  // live foods: what the analysis pipeline needs, and what it returned
+  ingredients?: string;
+  category?: string;
+  servingGrams?: number;
+  microsEstimated?: boolean[]; // true where a micro came from ingredient analysis, not the label
+  compoundInfo?: Record<string, { level: Level; source: 'USDA' | 'AI'; amount?: string; from?: string[] }>;
+  components?: { name: string; grams: number; match?: string; fdcId?: number }[];
+  analyzedAt?: string;
 };
 
 export const PILLARS: Pillar[] = ['Gut', 'Heart', 'Inflammation', 'Brain', 'Repair', 'Eyes'];

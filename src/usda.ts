@@ -7,6 +7,8 @@ const FDC = 'https://api.nal.usda.gov/fdc/v1';
 // FDC nutrient numbers in MICROS order
 const MICRO_NUM = ['320', '415', '418', '401', '328', '323', '430', '435', '406', '405', '404', '301', '312', '303', '304', '315', '305', '306', '317', '309'];
 const UNITS = ['µg', 'mg', 'µg', 'mg', 'µg', 'mg', 'µg', 'µg', 'mg', 'mg', 'mg', 'mg', 'mg', 'mg', 'mg', 'mg', 'mg', 'mg', 'µg', 'mg'];
+// Open Food Facts nutriment keys, MICROS order
+const OFF_KEYS = ['vitamin-a', 'vitamin-b6', 'vitamin-b12', 'vitamin-c', 'vitamin-d', 'vitamin-e', 'vitamin-k', 'vitamin-b9', 'vitamin-pp', 'vitamin-b2', 'vitamin-b1', 'calcium', 'copper', 'iron', 'magnesium', 'manganese', 'phosphorus', 'potassium', 'selenium', 'zinc'];
 const DEC = [0, 1, 1, 0, 1, 1, 0, 0, 1, 1, 1, 0, 2, 1, 0, 1, 0, 0, 0, 1];
 
 export type SearchHit = { fdcId: number; title: string; brand: string; kcal: number; serving: string };
@@ -40,6 +42,7 @@ export function toFood(d: any, source = 'USDA FoodData Central'): Food {
     kcal: Math.round((n['208'] ?? 0) * k), protein: Math.round((n['203'] ?? 0) * k), carbs: Math.round((n['205'] ?? 0) * k), fat: Math.round((n['204'] ?? 0) * k), fiber: Math.round((n['291'] ?? 0) * k),
     micros, pts: Object.fromEntries(PILLARS.map((p) => [p, 0])) as any, safety: -1, flags: [], ok: d.ingredients ? String(d.ingredients).split(/,\s*/).slice(0, 8).map(titleCase) : [],
     compounds: {} as any, origin: 'usda',
+    ingredients: d.ingredients || undefined, category: d.brandedFoodCategory || d.foodCategory?.description || undefined, servingGrams: grams,
   };
 }
 
@@ -72,12 +75,17 @@ export async function lookupBarcode(upc: string): Promise<Food | null> {
     const j = await r.json(); if (j.status !== 1) return null; const p = j.product; const nm = p.nutriments || {};
     const per = p.serving_quantity ? p.serving_quantity / 100 : 1; const label = p.serving_size || '100 g';
     const g = (k: string) => (nm[`${k}_serving`] ?? (nm[`${k}_100g`] ?? 0) * per) as number;
-    const micros = MICROS.map(() => '0 µg');
+    // Open Food Facts stores nutrients in grams per 100 g; convert to each micro's unit per serving
+    const micros = MICROS.map((_, i) => {
+      const v = nm[`${OFF_KEYS[i]}_serving`] ?? (nm[`${OFF_KEYS[i]}_100g`] != null ? nm[`${OFF_KEYS[i]}_100g`] * per : undefined);
+      return fmt(typeof v === 'number' ? v * (UNITS[i] === 'µg' ? 1e6 : 1e3) : 0, i);
+    });
     const title = p.product_name || 'Scanned product';
     return {
       id: `off-${upc}`, title, log: `${title} · ${label}`, brand: p.brands || 'Scanned product', serving: label, source: 'Barcode matched · Open Food Facts',
       kcal: Math.round(g('energy-kcal')), protein: Math.round(g('proteins')), carbs: Math.round(g('carbohydrates')), fat: Math.round(g('fat')), fiber: Math.round(g('fiber')),
       micros, pts: Object.fromEntries(PILLARS.map((x) => [x, 0])) as any, safety: -1, flags: [], ok: (p.ingredients_text || '').split(/,\s*/).filter(Boolean).slice(0, 8), compounds: {} as any, origin: 'off',
+      ingredients: p.ingredients_text || undefined, category: (p.categories || '').split(',').pop()?.trim() || undefined, servingGrams: p.serving_quantity ? Number(p.serving_quantity) : 100,
     };
   } catch { return null; }
 }

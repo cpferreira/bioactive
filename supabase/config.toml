@@ -1,0 +1,4 @@
+project_id = "bioactive"
+
+[functions.analyze]
+verify_jwt = true

@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Pressable, ScrollView } from 'react-native';
 import { router } from 'expo-router';
-import { Flag, Level, PILLARS, PILLAR_NAME, PILLAR_SHORT, Pillar } from './data/foods';
+import { Flag, Level, PILLARS, PILLAR_NAME, PILLAR_SHORT, Pillar, getFood } from './data/foods';
 import { getCompound } from './data/compounds';
 import { Section, Tx, Ring, Chevron, Button } from './ui';
 import { C } from './theme';
@@ -39,7 +39,7 @@ export function CompoundRows({ rows, foodName, foodId, sources }: { rows: [strin
     <>
       <Section label="Composition" right="Level" />
       {rows.map(([name, lvl], i) => {
-        const c = getCompound(name);
+        const c = getCompound(name); const info = foodId ? getFood(foodId)?.compoundInfo?.[name] : undefined;
         return (
           <Pressable key={name} onPress={() => router.push({ pathname: '/compound/[name]', params: { name, food: foodId ?? '', level: lvl } })} style={{ paddingVertical: 18, borderBottomWidth: i < rows.length - 1 ? 1 : 0, borderColor: C.line }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -47,7 +47,8 @@ export function CompoundRows({ rows, foodName, foodId, sources }: { rows: [strin
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Tx s="rowValue" style={{ color: lvl === 'None' ? C.muted : C.ink }}>{lvl}</Tx><Chevron /></View>
             </View>
             <View style={{ height: 2, marginTop: 10, backgroundColor: C.track }}><View style={{ height: 2, width: `${LEVEL_W[lvl] * 100}%`, backgroundColor: C.accent }} /></View>
-            <Tx s="caption" style={{ marginTop: 10, textTransform: 'none' }}>{lvl === 'None' ? `Amount · 0 ${c?.unit ?? 'mg'}` : `Est. amount · [X–Y] ${c?.unit ?? 'mg'}`}</Tx>
+            <Tx s="caption" style={{ marginTop: 10, textTransform: 'none' }}>{info?.amount ? `Amount · ${info.amount} · USDA` : info?.source === 'AI' ? 'Level estimated by AI · no USDA measurement' : lvl === 'None' ? (foodId && getFood(foodId)?.analyzedAt ? 'Not detected' : `Amount · 0 ${c?.unit ?? 'mg'}`) : `Est. amount · [X–Y] ${c?.unit ?? 'mg'}`}</Tx>
+            {info?.from?.length && !sources?.[name] ? <Tx s="caption" style={{ marginTop: 4 }}>From {info.from.join(', ')}</Tx> : null}
             {sources?.[name] ? <Tx s="caption" style={{ marginTop: 4 }}>From {sources[name]}</Tx> : null}
             <Tx s="desc" style={{ marginTop: 8 }}>{lvl === 'None' ? `None in ${foodName.toLowerCase()}.` : c?.what}</Tx>
           </Pressable>

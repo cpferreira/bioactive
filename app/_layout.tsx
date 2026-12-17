@@ -11,13 +11,16 @@ import { Sheets } from '../src/sheets';
 import { TabBar } from '../src/tabbar';
 import { C } from '../src/theme';
 import { syncDay, syncToday } from '../src/health';
+import { startAutoAnalysis } from '../src/analysis';
 
 export default function Root() {
   const [loaded] = useFonts({ InstrumentSerif_400Regular, Inter_300Light, Inter_400Regular, IBMPlexMono_400Regular });
   useEffect(() => {
-    const done = () => useApp.getState().seed();
+    let stop: (() => void) | undefined;
+    const done = () => { useApp.getState().seed(); stop = startAutoAnalysis(); };
     if (useApp.persist.hasHydrated()) done();
-    else return useApp.persist.onFinishHydration(done);
+    const unsub = useApp.persist.onFinishHydration(done);
+    return () => { unsub(); stop?.(); };
   }, []);
   // Pull Apple Health workouts and steps for today and for whichever day is open
   useEffect(() => {
