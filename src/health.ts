@@ -1,6 +1,6 @@
 // Apple Health (HealthKit) sync: workouts, active calories and steps for a day.
 // Works only in an installed build of the app (EAS build); in Expo Go and on web it reports unavailable.
-import { Platform } from 'react-native';
+import { Platform, TurboModuleRegistry } from 'react-native';
 import { useApp, dayKey } from './store';
 import { Activity, uid } from './engine';
 
@@ -10,6 +10,8 @@ function hk() {
   if (tried) return HK;
   tried = true;
   if (Platform.OS !== 'ios') return null;
+  // Expo Go has no HealthKit native code: check before loading the library, which errors loudly when it's missing
+  if (!TurboModuleRegistry.get('NitroModules')) return null;
   try {
     const m = require('@kingstinct/react-native-healthkit');
     HK = m.isHealthDataAvailable?.() ? m : null;
