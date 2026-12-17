@@ -15,16 +15,40 @@ const haversine = (a: number, b: number, c: number, d: number) => {
   return 2 * R * Math.asin(Math.sqrt(h));
 };
 
-// Nearby food stores from OpenStreetMap (Overpass API, no key needed).
+// Nearby food stores from OpenStreetMap (Overpass API, no key). Public servers are often busy,
+// so try several mirrors with a timeout each.
+const MIRRORS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+async function fetchTimeout(url: string, init: RequestInit, ms: number) {
+  const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
+  try { return await fetch(url, { ...init, signal: c.signal }); } finally { clearTimeout(t); }
+}
 async function nearby(lat: number, lon: number): Promise<Store[]> {
-  const q = `[out:json][timeout:20];(node(around:4000,${lat},${lon})[shop~"^(supermarket|greengrocer|health_food|grocery)$"];way(around:4000,${lat},${lon})[shop~"^(supermarket|greengrocer|health_food|grocery)$"];);out center 60;`;
-  const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
-  const j = await r.json();
-  return (j.elements || []).filter((e: any) => e.tags?.name).map((e: any) => {
+  const sel = `[shop~"^(supermarket|greengrocer|health_food|grocery|convenience)$"]`;
+  const q = `[out:json][timeout:15];(node(around:4000,${lat},${lon})${sel};way(around:4000,${lat},${lon})${sel};);out center 80;`;
+  let j: any = null;
+  for (const m of MIRRORS) {
+    try {
+      const r = await fetchTimeout(`${m}?data=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json', 'User-Agent': 'Bioactive/1.0 (nutrition app)' } }, 12000);
+      if (!r.ok) continue;
+      j = await r.json(); break;
+    } catch { /* next mirror */ }
+  }
+  if (!j) throw new Error('overpass');
+  return (j.elements || []).filter((e: any) => e.tags?.name && e.tags.shop !== 'convenience').map((e: any) => {
     const la = e.lat ?? e.center?.lat; const lo = e.lon ?? e.center?.lon; const t = e.tags;
     const kind = t.shop === 'health_food' || t.organic === 'only' ? 'Health food' : ASIAN.test(t.name) || /asian|chinese|korean|japanese/i.test(t.cuisine || '') ? 'Asian grocery' : 'Grocery';
     return { id: e.id, name: t.name, kind, lat: la, lon: lo, dist: haversine(lat, lon, la, lo) } as Store;
   }).sort((a: Store, b: Store) => a.dist - b.dist);
+}
+async function position() {
+  const last = await Location.getLastKnownPositionAsync({ maxAge: 10 * 60 * 1000 });
+  if (last) return last.coords;
+  const cur = await Promise.race([
+    Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }),
+    new Promise<null>((r) => setTimeout(() => r(null), 10000)),
+  ]);
+  if (!cur) throw new Error('location');
+  return cur.coords;
 }
 
 export default function Stores() {
@@ -32,14 +56,15 @@ export default function Stores() {
   const [filter, setFilter] = useState<Filter>('All');
   const [stores, setStores] = useState<Store[] | null>(null);
   const [err, setErr] = useState('');
+  const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
   const load = async () => {
     setErr(''); setStores(null);
-    try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') { setErr('Location is off. Turn it on to see stores near you.'); return; }
-      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      setStores(await nearby(pos.coords.latitude, pos.coords.longitude));
-    } catch { setErr('Couldn’t load stores right now.'); }
+    const { status } = await Location.requestForegroundPermissionsAsync().catch(() => ({ status: 'denied' as const }));
+    if (status !== 'granted') { setErr('Location is off. Turn it on in Settings to see stores near you.'); return; }
+    let c;
+    try { c = await position(); setCoords(c); } catch { setErr('Couldn’t get your location. Check that Location Services is on, then try again.'); return; }
+    try { setStores(await nearby(c.latitude, c.longitude)); }
+    catch { setErr('The store map service is busy right now. You can search in Maps instead, or try again in a minute.'); }
   };
   useEffect(() => { load(); }, []);
   const shown = (stores || []).filter((s) => filter === 'All' || s.kind === filter).slice(0, 15);
@@ -48,11 +73,17 @@ export default function Stores() {
       <Title sub="Within 2.5 miles">Stores nearby</Title>
       <View style={{ marginTop: 24 }}><Chips items={['All', 'Grocery', 'Asian grocery', 'Health food'] as Filter[]} value={filter} onChange={setFilter} /></View>
       <Section label="Closest first" right="Distance" />
-      {err ? <><Tx s="desc" style={{ paddingTop: 16 }}>{err}</Tx><Button label="Try again" onPress={load} /></> : null}
+      {err ? (
+        <>
+          <Tx s="desc" style={{ paddingTop: 16 }}>{err}</Tx>
+          <Button label="Try again" onPress={load} />
+          {coords ? <Button label="Search in Maps" onPress={() => Linking.openURL(`https://www.google.com/maps/search/${encodeURIComponent(filter === 'Asian grocery' ? 'asian grocery store' : filter === 'Health food' ? 'health food store' : 'grocery store')}/@${coords.latitude},${coords.longitude},14z`)} /> : null}
+        </>
+      ) : null}
       {!err && !stores ? <ActivityIndicator color={C.muted} style={{ marginTop: 24 }} /> : null}
       {stores && !shown.length ? <Tx s="desc" style={{ paddingTop: 16 }}>No {filter === 'All' ? 'stores' : filter.toLowerCase() + ' stores'} found nearby.</Tx> : null}
       {shown.map((s, i) => (
-        <Pressable key={s.id} onPress={() => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.name)}&query_place_id=&center=${s.lat},${s.lon}`)} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 16, borderBottomWidth: i < shown.length - 1 ? 1 : 0, borderColor: C.line, gap: 12 }}>
+        <Pressable key={s.id} onPress={() => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${s.name} ${s.lat},${s.lon}`)}`)} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 16, borderBottomWidth: i < shown.length - 1 ? 1 : 0, borderColor: C.line, gap: 12 }}>
           <View style={{ flex: 1 }}>
             <Tx s="row">{s.name}</Tx>
             <Tx s="desc">{s.kind}{hasList && s.kind !== 'Health food' ? ' · Likely has your list items' : ''}</Tx>

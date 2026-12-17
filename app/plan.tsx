@@ -2,9 +2,12 @@ import React, { useMemo, useState } from 'react';
 import { View, Pressable, LayoutAnimation } from 'react-native';
 import { router } from 'expo-router';
 import { useApp, relLabel, fmtDate } from '../src/store';
-import { totals, gaps, fmtGap, foodsFor, emptyDay, Gap } from '../src/engine';
+import { gaps, fmtGap, foodsFor, Gap } from '../src/engine';
+import { planBasis } from '../src/basis';
+import { DayStrip } from './log';
 import { getFood, microNum, PRODUCT_IDS } from '../src/data/foods';
-import { Screen, Title, Section, Tx, Chevron, Bar, PlusCheck, Row } from '../src/ui';
+import { Screen, Title, Section, Tx, Chevron, Bar, PlusCheck, Row, DaySwap } from '../src/ui';
+import { S } from '../src/theme';
 import { C } from '../src/theme';
 
 // "Closes" only when one serving covers what's left; otherwise "Contains".
@@ -44,15 +47,19 @@ function GapRow({ g, last }: { g: Gap; last: boolean }) {
 }
 
 export default function Plan() {
-  const day = useApp((s) => s.day); const log = useApp((s) => s.days[day]) ?? emptyDay();
+  const day = useApp((s) => s.day); const days = useApp((s) => s.days);
   const targets = useApp((s) => s.targets); const list = useApp((s) => s.list);
-  const t = useMemo(() => totals(log), [log]);
-  const gs = useMemo(() => gaps(t, targets, 5), [t, targets]);
+  const basis = useMemo(() => planBasis(days, day, targets.kcal), [days, day, targets.kcal]);
+  const gs = useMemo(() => gaps(basis.t, targets, 5), [basis, targets]);
   const listCount = Object.values(list).filter(Boolean).length;
   return (
     <Screen>
-      <Title sub={`${relLabel(day) || fmtDate(day)} · based on your logbook`}>Plan</Title>
-      <Section label={`${relLabel(day) || 'Day'}’s gaps`} right="To go" />
+      <View style={{ paddingTop: 8 }}><Tx s="title">Plan</Tx></View>
+      <View style={{ height: 1, backgroundColor: C.line, marginHorizontal: -S.pad, marginTop: 24 }} />
+      <DayStrip />
+      <DaySwap day={day}>
+      <Section label="Gaps" right="To go" />
+      <Tx s="desc" style={{ paddingTop: 4 }}>{basis.label}</Tx>
       {gs.length ? gs.map((g, i) => <GapRow key={g.key} g={g} last={i === gs.length - 1} />) : <Tx s="desc" style={{ paddingTop: 16 }}>No gaps. Everything is at target.</Tx>}
 
       <Section label="Foods to eat" right="Add to list" />
@@ -71,6 +78,7 @@ export default function Plan() {
 
       <Section label="Shopping list" />
       <Row title="Your list" caption={listCount ? `${listCount} item${listCount > 1 ? 's' : ''}` : 'Empty'} chevron onPress={() => router.push('/shop')} divider={false} />
+      </DaySwap>
     </Screen>
   );
 }

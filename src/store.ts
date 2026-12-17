@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { DayLog, Entry, Meal, Activity, Targets, DEFAULT_TARGETS, emptyDay, uid, nowTime } from './engine';
+import { DayLog, Entry, Meal, Activity, Targets, DEFAULT_TARGETS, DEFAULT_SPLIT, Split, gramsFrom, emptyDay, uid, nowTime } from './engine';
 import { registerFood, Food } from './data/foods';
 
 export const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -10,14 +10,17 @@ export const todayKey = () => dayKey(new Date());
 export const relLabel = (key: string) => { const t = todayKey(); if (key === t) return 'Today'; if (key === addDays(t, -1)) return 'Yesterday'; if (key === addDays(t, 1)) return 'Tomorrow'; return ''; };
 export const fmtDate = (key: string, opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', opts); };
 
-export type Prefs = { recs: boolean; reminders: boolean; metric: boolean; watch: boolean };
+export type Prefs = { recs: boolean; reminders: boolean; metric: boolean; watch: boolean; syncActivity: boolean; exerciseKcal: boolean };
+export type LogOpts = { servings: number; prep?: string; meal: Meal };
 
 type State = {
   days: Record<string, DayLog>;
   day: string; // selected day
   mealSel: Meal;
   targets: Targets;
+  split: Split;
   prefs: Prefs;
+  logDay: string | null; // day the current search/quick-log session adds to
   list: Record<string, boolean>; // shopping list
   devices: Record<string, boolean>;
   customFoods: Record<string, Food>;
@@ -29,8 +32,13 @@ type State = {
   setDay: (k: string) => void;
   setMeal: (m: Meal) => void;
   toggleFood: (foodId: string, dayK?: string) => boolean; // returns new logged state
+  addFood: (foodId: string, opts: LogOpts, dayK?: string) => void;
+  setLogDay: (k: string | null) => void;
+  setSplit: (sp: Split) => void;
+  setSynced: (k: string, acts: Activity[], steps?: number) => void;
   isAdded: (foodId: string, dayK?: string) => boolean;
   removeEntry: (entryId: string, dayK?: string) => void;
+  removeActivity: (id: string, dayK?: string) => void;
   addWater: (oz: number, dayK?: string) => void;
   addActivity: (a: Omit<Activity, 'id' | 'time' | 'source'>, dayK?: string) => void;
   finishLogging: () => void;
@@ -47,8 +55,8 @@ const mealForNow = (): Meal => { const h = new Date().getHours(); return h < 11 
 export const useApp = create<State>()(
   persist(
     (set, get) => ({
-      days: {}, day: todayKey(), mealSel: mealForNow(), targets: DEFAULT_TARGETS,
-      prefs: { recs: true, reminders: true, metric: false, watch: true }, list: {}, devices: {}, customFoods: {},
+      days: {}, day: todayKey(), mealSel: mealForNow(), targets: DEFAULT_TARGETS, split: DEFAULT_SPLIT, logDay: null,
+      prefs: { recs: true, reminders: true, metric: false, watch: true, syncActivity: true, exerciseKcal: false }, list: {}, devices: {}, customFoods: {},
       pendingLog: false, logPulse: 0, seeded: false,
       getDay: (k) => get().days[k ?? get().day] ?? emptyDay(),
       setDay: (k) => set({ day: k }),
@@ -63,11 +71,21 @@ export const useApp = create<State>()(
         set({ days: { ...get().days, [key]: d }, pendingLog: true });
         return true;
       },
+      addFood: (foodId, o, k) => {
+        const key = k ?? get().day; const d = { ...(get().days[key] ?? emptyDay()) };
+        const e: Entry = { id: uid(), foodId, meal: o.meal, time: key === todayKey() ? nowTime() : 'Planned', servings: o.servings, prep: o.prep, isNew: true };
+        d.entries = [...d.entries, e];
+        set({ days: { ...get().days, [key]: d }, pendingLog: get().pendingLog || get().logDay !== null, mealSel: o.meal });
+      },
+      setLogDay: (k) => set({ logDay: k }),
+      setSplit: (sp) => set({ split: sp, targets: { ...get().targets, ...gramsFrom(get().targets.kcal, sp) } }),
+      setSynced: (k, acts, steps) => { const d = { ...(get().days[k] ?? emptyDay()) }; d.activities = [...d.activities.filter((a) => a.source !== 'watch'), ...acts]; if (steps != null) d.steps = steps; set({ days: { ...get().days, [k]: d } }); },
       removeEntry: (id, k) => { const key = k ?? get().day; const d = { ...(get().days[key] ?? emptyDay()) }; d.entries = d.entries.filter((e) => e.id !== id); set({ days: { ...get().days, [key]: d } }); },
+      removeActivity: (id, k) => { const key = k ?? get().day; const d = { ...(get().days[key] ?? emptyDay()) }; d.activities = d.activities.filter((a) => a.id !== id); set({ days: { ...get().days, [key]: d } }); },
       addWater: (oz, k) => { const key = k ?? get().day; const d = { ...(get().days[key] ?? emptyDay()) }; d.waterOz += oz; set({ days: { ...get().days, [key]: d }, logPulse: get().logPulse + 1 }); },
       addActivity: (a, k) => { const key = k ?? get().day; const d = { ...(get().days[key] ?? emptyDay()) }; d.activities = [...d.activities, { ...a, id: uid(), time: nowTime(), source: 'manual' }]; set({ days: { ...get().days, [key]: d }, logPulse: get().logPulse + 1 }); },
       finishLogging: () => { if (get().pendingLog) set({ pendingLog: false, logPulse: get().logPulse + 1 }); },
-      setTarget: (k, v) => set({ targets: { ...get().targets, [k]: v } }),
+      setTarget: (k, v) => { const t = { ...get().targets, [k]: v }; set({ targets: k === 'kcal' ? { ...t, ...gramsFrom(v, get().split) } : t }); },
       setPref: (k, v) => set({ prefs: { ...get().prefs, [k]: v } }),
       toggleList: (id) => set({ list: { ...get().list, [id]: !get().list[id] } }),
       toggleDevice: (id) => set({ devices: { ...get().devices, [id]: !get().devices[id] } }),
@@ -87,8 +105,18 @@ export const useApp = create<State>()(
     }),
     {
       name: 'bioactive-v1',
+      version: 2,
+      migrate: (s: any, v) => {
+        if (v < 2 && s) {
+          const t = s.targets ?? DEFAULT_TARGETS; const k = t.kcal || 2000;
+          const p = Math.round((t.protein * 4 * 100) / k), f = Math.round((t.fat * 9 * 100) / k);
+          s.split = { protein: p, fat: f, carbs: 100 - p - f };
+          s.prefs = { syncActivity: true, exerciseKcal: false, ...s.prefs };
+        }
+        return s;
+      },
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: (s) => ({ days: s.days, targets: s.targets, prefs: s.prefs, list: s.list, devices: s.devices, customFoods: s.customFoods, seeded: s.seeded }),
+      partialize: (s) => ({ days: s.days, targets: s.targets, split: s.split, prefs: s.prefs, list: s.list, devices: s.devices, customFoods: s.customFoods, seeded: s.seeded }),
       onRehydrateStorage: () => (s) => { if (s) Object.values(s.customFoods || {}).forEach(registerFood); },
     },
   ),

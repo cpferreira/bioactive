@@ -1,13 +1,13 @@
 import React, { useEffect, useRef } from 'react';
-import { View, Text, Pressable, ScrollView, Animated, Easing, Modal, StyleSheet, ViewStyle, TextStyle, Dimensions } from 'react-native';
+import { View, Text, Pressable, ScrollView, Animated, Easing, StyleSheet, ViewStyle, TextStyle, Dimensions, PanResponder, KeyboardAvoidingView, Platform } from 'react-native';
 import Svg, { Path, Circle, Line } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { C, T, S } from './theme';
 
 // ---------- text ----------
-export const Tx = ({ s, style, children, numberOfLines }: { s: keyof typeof T; style?: TextStyle | TextStyle[]; children: React.ReactNode; numberOfLines?: number }) => (
-  <Text style={[T[s] as TextStyle, style as any]} numberOfLines={numberOfLines}>{children}</Text>
+export const Tx = ({ s, style, children, numberOfLines, fit }: { s: keyof typeof T; style?: TextStyle | TextStyle[]; children: React.ReactNode; numberOfLines?: number; fit?: boolean }) => (
+  <Text style={[T[s] as TextStyle, style as any]} numberOfLines={fit ? 1 : numberOfLines} adjustsFontSizeToFit={fit} minimumFontScale={fit ? 0.6 : undefined}>{children}</Text>
 );
 
 // ---------- icons ----------
@@ -145,26 +145,120 @@ export function PlusCheck({ checked, size = 32, filledWhenChecked = true, progre
   );
 }
 
-// ---------- bottom sheet: dimmed + blurred-looking scrim, slides up ----------
+// ---------- bottom sheet ----------
+// Drawn as an overlay inside the app (not a native Modal), so closing a sheet and
+// navigating at the same moment can never leave an invisible layer that freezes taps.
 export function Sheet({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: React.ReactNode }) {
   const a = useRef(new Animated.Value(0)).current;
   const ins = useSafeAreaInsets();
   const [mounted, setMounted] = React.useState(visible);
+  const last = useRef<React.ReactNode>(children);
+  if (visible) last.current = children; // keep the content on screen while it slides away
   useEffect(() => {
+    a.stopAnimation();
     if (visible) { setMounted(true); Animated.timing(a, { toValue: 1, duration: 450, easing: Easing.bezier(0.32, 0.72, 0, 1), useNativeDriver: true }).start(); }
-    else Animated.timing(a, { toValue: 0, duration: 250, easing: Easing.out(Easing.quad), useNativeDriver: true }).start(() => setMounted(false));
+    else Animated.timing(a, { toValue: 0, duration: 240, easing: Easing.out(Easing.quad), useNativeDriver: true }).start(({ finished }) => finished && setMounted(false));
   }, [visible]);
   if (!mounted) return null;
   const H = Dimensions.get('window').height;
   return (
-    <Modal transparent visible animationType="none" onRequestClose={onClose}>
+    <View style={StyleSheet.absoluteFill} pointerEvents={visible ? 'auto' : 'none'}>
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: C.scrim, opacity: a }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
       </Animated.View>
-      <Animated.View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: C.bg, borderTopWidth: 1, borderColor: C.line, paddingHorizontal: S.pad, paddingTop: 20, paddingBottom: ins.bottom + 24, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [H, 0] }) }] }}>
-        {children}
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }} pointerEvents="box-none">
+        <Animated.View style={{ maxHeight: H - ins.top - 24, backgroundColor: C.bg, borderTopWidth: 1, borderColor: C.line, paddingHorizontal: S.pad, paddingTop: 20, paddingBottom: ins.bottom + 24, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [H, 0] }) }] }}>
+          {last.current}
+        </Animated.View>
+      </KeyboardAvoidingView>
+    </View>
+  );
+}
+
+// ---------- day change: content slides in from the side you moved toward ----------
+export function DaySwap({ day, children }: { day: string; children: React.ReactNode }) {
+  const x = useRef(new Animated.Value(0)).current; const op = useRef(new Animated.Value(1)).current;
+  const prev = useRef(day);
+  useEffect(() => {
+    if (prev.current === day) return;
+    const dir = day > prev.current ? 1 : -1; prev.current = day;
+    x.setValue(36 * dir); op.setValue(0);
+    Animated.parallel([
+      Animated.timing(x, { toValue: 0, duration: 380, easing: Easing.bezier(0.32, 0.72, 0, 1), useNativeDriver: true }),
+      Animated.timing(op, { toValue: 1, duration: 260, useNativeDriver: true }),
+    ]).start();
+  }, [day]);
+  return <Animated.View style={{ opacity: op, transform: [{ translateX: x }] }}>{children}</Animated.View>;
+}
+
+// ---------- swipe left to delete ----------
+export function SwipeRow({ children, onDelete, onPress }: { children: React.ReactNode; onDelete: () => void; onPress?: () => void }) {
+  const x = useRef(new Animated.Value(0)).current; const h = useRef(new Animated.Value(1)).current;
+  const W = 88; const open = useRef(false); const moved = useRef(false);
+  const close = () => { open.current = false; Animated.spring(x, { toValue: 0, useNativeDriver: false, friction: 8 }).start(); };
+  const remove = () => Animated.parallel([
+    Animated.timing(x, { toValue: -Dimensions.get('window').width, duration: 220, useNativeDriver: false }),
+    Animated.timing(h, { toValue: 0, duration: 260, useNativeDriver: false }),
+  ]).start(() => onDelete());
+  const pan = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+    onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderMove: (_, g) => { moved.current = true; x.setValue(Math.min(0, g.dx + (open.current ? -W : 0))); },
+    onPanResponderRelease: (_, g) => {
+      setTimeout(() => (moved.current = false), 80);
+      const d = g.dx + (open.current ? -W : 0);
+      if (d < -220) remove();
+      else if (d < -W / 2) { open.current = true; Animated.spring(x, { toValue: -W, useNativeDriver: false, friction: 8 }).start(); }
+      else close();
+    },
+    onPanResponderTerminate: () => close(),
+  })).current;
+  return (
+    <Animated.View style={{ overflow: 'hidden', maxHeight: h.interpolate({ inputRange: [0, 1], outputRange: [0, 200] }), opacity: h }}>
+      <Pressable onPress={remove} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: W, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' }}>
+        <Tx s="label" style={{ color: C.bg }}>Delete</Tx>
+      </Pressable>
+      <Animated.View style={{ backgroundColor: C.bg, transform: [{ translateX: x }] }} {...pan.panHandlers}>
+        <Pressable disabled={!onPress} onPress={() => { if (moved.current) return; if (open.current) return close(); onPress?.(); }}>{children}</Pressable>
       </Animated.View>
-    </Modal>
+    </Animated.View>
+  );
+}
+
+// ---------- scroll wheel (Cronometer-style picker) ----------
+export function Wheel({ values, value, onChange, format, width = 96 }: { values: number[]; value: number; onChange: (v: number) => void; format: (v: number) => string; width?: number }) {
+  const IH = 40; const ref = useRef<any>(null);
+  const idx = Math.max(0, values.indexOf(value));
+  useEffect(() => { setTimeout(() => ref.current?.scrollTo({ y: idx * IH, animated: false }), 0); }, []);
+  const settle = (y: number) => { const i = Math.max(0, Math.min(values.length - 1, Math.round(y / IH))); if (values[i] !== value) onChange(values[i]); };
+  return (
+    <View style={{ width, height: IH * 5 }}>
+      <View pointerEvents="none" style={{ position: 'absolute', top: IH * 2, left: 0, right: 0, height: IH, borderTopWidth: 1, borderBottomWidth: 1, borderColor: C.ink }} />
+      <ScrollView ref={ref} showsVerticalScrollIndicator={false} snapToInterval={IH} decelerationRate="fast" nestedScrollEnabled
+        contentContainerStyle={{ paddingVertical: IH * 2 }}
+        onMomentumScrollEnd={(e) => settle(e.nativeEvent.contentOffset.y)}
+        onScrollEndDrag={(e) => { if (Platform.OS === 'web') settle(e.nativeEvent.contentOffset.y); }}
+        onScroll={Platform.OS === 'web' ? (e) => settle(e.nativeEvent.contentOffset.y) : undefined} scrollEventThrottle={64}>
+        {values.map((v) => (
+          <View key={v} style={{ height: IH, alignItems: 'center', justifyContent: 'center' }}>
+            <Tx s={v === value ? 'smallValue' : 'row'} style={{ color: v === value ? C.ink : C.muted }}>{format(v)}</Tx>
+          </View>
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
+// ---------- −  value  + ----------
+export function Stepper({ label, onMinus, onPlus }: { label: string; onMinus: () => void; onPlus: () => void }) {
+  const btn = { width: 48, height: 48, borderWidth: 1, borderColor: C.line, alignItems: 'center' as const, justifyContent: 'center' as const };
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <Pressable onPress={onMinus} style={btn}><Tx s="smallValue">−</Tx></Pressable>
+      <Tx s="value" style={{ flex: 1, textAlign: 'center' }}>{label}</Tx>
+      <Pressable onPress={onPlus} style={btn}><Tx s="smallValue">+</Tx></Pressable>
+    </View>
   );
 }
 

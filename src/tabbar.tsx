@@ -13,7 +13,7 @@ const ROUTES: Record<Tab, string> = { Today: '/', Log: '/log', Plan: '/plan', Pr
 export function activeTab(path: string): Tab {
   if (/^\/(log|search|scan)/.test(path)) return 'Log';
   if (/^\/(plan|shop|stores|meal|product)/.test(path)) return 'Plan';
-  if (/^\/(profile|glossary|trackers|compound)/.test(path)) return 'Profile';
+  if (/^\/(profile|glossary|trackers|compound|studies|methods)/.test(path)) return 'Profile';
   return 'Today';
 }
 

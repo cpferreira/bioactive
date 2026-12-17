@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { View, Pressable, TextInput, ActivityIndicator } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useApp } from '../src/store';
+import { useApp, relLabel, fmtDate } from '../src/store';
+import { useSheets } from '../src/sheets';
 import { MEALS, Meal } from '../src/engine';
 import { RECENT_IDS, getFood } from '../src/data/foods';
 import { searchFoods, getFoodDetail, SearchHit } from '../src/usda';
@@ -10,12 +11,17 @@ import { Section, Tx, Chips, PlusCheck, Chevron } from '../src/ui';
 import { C, F, S } from '../src/theme';
 import { ScrollView } from 'react-native';
 
-export function AddToggle({ foodId, onBeforeAdd }: { foodId: string; onBeforeAdd?: () => Promise<void> }) {
-  const day = useApp((s) => s.day);
-  const added = useApp((s) => (s.days[day]?.entries ?? []).some((e) => e.foodId === foodId && e.isNew));
+// + opens the amount / preparation sheet for that day; once added it shows a check (tap again to undo)
+export function AddToggle({ foodId, dayK, onBeforeAdd }: { foodId: string; dayK?: string; onBeforeAdd?: () => Promise<void> }) {
+  const day = useApp((s) => dayK ?? s.day);
+  const entry = useApp((s) => (s.days[day]?.entries ?? []).find((e) => e.foodId === foodId && e.isNew));
   return (
-    <Pressable hitSlop={8} onPress={async () => { if (!added && onBeforeAdd) await onBeforeAdd(); useApp.getState().toggleFood(foodId); }}>
-      <PlusCheck checked={added} size={32} />
+    <Pressable hitSlop={8} onPress={async () => {
+      if (entry) { useApp.getState().removeEntry(entry.id, day); return; }
+      if (onBeforeAdd) await onBeforeAdd();
+      useSheets.getState().show('food', { foodId, day });
+    }}>
+      <PlusCheck checked={!!entry} size={32} />
     </Pressable>
   );
 }
@@ -23,21 +29,23 @@ export function AddToggle({ foodId, onBeforeAdd }: { foodId: string; onBeforeAdd
 export default function Search() {
   const ins = useSafeAreaInsets();
   const meal = useApp((s) => s.mealSel);
+  const logDay = useApp((s) => s.logDay ?? s.day);
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [busy, setBusy] = useState(false);
+  useEffect(() => () => useApp.getState().setLogDay(null), []);
   const [err, setErr] = useState('');
   useEffect(() => {
     if (q.trim().length < 2) { setHits([]); return; }
     const id = setTimeout(async () => { setBusy(true); setErr(''); try { setHits(await searchFoods(q)); } catch (e: any) { setErr('Search is unavailable right now.'); } setBusy(false); }, 350);
     return () => clearTimeout(id);
   }, [q]);
-  const done = () => { useApp.getState().finishLogging(); router.canGoBack() ? router.back() : router.replace('/log'); };
+  const done = () => { useApp.getState().finishLogging(); useApp.getState().setLogDay(null); router.canGoBack() ? router.back() : router.replace('/log'); };
   const recents = RECENT_IDS.map((id) => getFood(id)!).filter((f) => !q || f.title.toLowerCase().includes(q.toLowerCase()));
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <View style={{ paddingTop: ins.top + 4, paddingHorizontal: S.pad, flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Tx s="label">Add food</Tx>
+        <Tx s="label">Add food · {relLabel(logDay) || fmtDate(logDay)}</Tx>
         <Pressable hitSlop={12} onPress={done}><Tx s="label" style={{ color: C.ink }}>Done</Tx></Pressable>
       </View>
       <ScrollView contentContainerStyle={{ paddingHorizontal: S.pad, paddingBottom: 140 }} keyboardShouldPersistTaps="handled">
@@ -52,7 +60,7 @@ export default function Search() {
           <View key={f.id} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1, borderColor: C.line, gap: 14 }}>
             <Pressable style={{ flex: 1 }} onPress={() => router.push(`/food/${f.id}`)}><Tx s="row" numberOfLines={1}>{f.log}</Tx></Pressable>
             <Tx s="rowValue">{f.kcal}</Tx>
-            <AddToggle foodId={f.id} />
+            <AddToggle foodId={f.id} dayK={logDay} />
           </View>
         ))}
         {hits.length ? <Section label="USDA FoodData Central" right="kcal" /> : null}
@@ -67,7 +75,7 @@ export default function Search() {
                 <Tx s="desc" numberOfLines={1}>{[h.brand, h.serving].filter(Boolean).join(' · ')}</Tx>
               </Pressable>
               <Tx s="rowValue">{h.kcal}</Tx>
-              <AddToggle foodId={id} onBeforeAdd={ensure} />
+              <AddToggle foodId={id} dayK={logDay} onBeforeAdd={ensure} />
             </View>
           );
         })}

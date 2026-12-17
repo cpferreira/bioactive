@@ -1,32 +1,37 @@
 import React, { useState } from 'react';
-import { View, Pressable, ScrollView } from 'react-native';
+import { View, Pressable, ScrollView, TextInput } from 'react-native';
 import { create } from 'zustand';
 import { router } from 'expo-router';
-import { useApp } from './store';
-import { Sheet, SheetTop, Tx, Chevron, Button, Divider } from './ui';
-import { C, S } from './theme';
-import { Targets, TARGET_RANGE, comma } from './engine';
+import { useApp, todayKey, relLabel, fmtDate } from './store';
+import { Sheet, SheetTop, Tx, Chevron, Button, Chips, Stepper, Wheel } from './ui';
+import { C, F } from './theme';
+import { MEALS, Meal, TARGET_RANGE, comma, gramsFrom, Split } from './engine';
+import { getFood } from './data/foods';
 
-type SheetName = 'quick' | 'water' | 'activity' | 'target' | null;
-export const useSheets = create<{ open: SheetName; target?: keyof Targets; show: (s: SheetName, target?: keyof Targets) => void }>((set) => ({
-  open: null,
-  show: (s, target) => set({ open: s, target }),
+type SheetName = 'quick' | 'water' | 'activity' | 'kcal' | 'split' | 'fiber' | 'food' | null;
+type Opts = { day?: string; foodId?: string };
+export const useSheets = create<{ open: SheetName; day: string; foodId?: string; show: (s: SheetName, o?: Opts) => void }>((set) => ({
+  open: null, day: todayKey(),
+  show: (s, o) => set((st) => ({ open: s, day: o?.day ?? (s ? st.day : st.day), foodId: o?.foodId ?? st.foodId })),
 }));
+const close = () => useSheets.getState().show(null);
+const dayName = (k: string) => relLabel(k) || fmtDate(k);
 
-const QUICK_ROWS: [string, () => void][] = [
-  ['Scan barcode', () => { useSheets.getState().show(null); router.push('/scan'); }],
-  ['Search food', () => { useSheets.getState().show(null); router.push('/search'); }],
-  ['Add water', () => useSheets.getState().show('water')],
-  ['Add activity', () => useSheets.getState().show('activity')],
-];
-
+// ---------- quick log (the tab-bar +): always today ----------
 function QuickLog() {
+  const go = (path: '/scan' | '/search') => { useApp.getState().setLogDay(todayKey()); close(); setTimeout(() => router.push(path), 10); };
+  const rows: [string, () => void][] = [
+    ['Search food', () => go('/search')],
+    ['Scan barcode', () => go('/scan')],
+    ['Add water', () => useSheets.getState().show('water', { day: todayKey() })],
+    ['Add activity', () => useSheets.getState().show('activity', { day: todayKey() })],
+  ];
   return (
     <>
-      <SheetTop label="Log" onClose={() => { useSheets.getState().show(null); useApp.getState().finishLogging(); }} />
+      <SheetTop label="Log · Today" onClose={() => { close(); useApp.getState().finishLogging(); }} />
       <Tx s="value" style={{ marginBottom: 8 }}>What are you logging?</Tx>
-      {QUICK_ROWS.map(([t, fn]) => (
-        <Pressable key={t} onPress={fn} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 16, borderBottomWidth: 1, borderColor: C.line }}>
+      {rows.map(([t, fn], i) => (
+        <Pressable key={t} onPress={fn} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 16, borderBottomWidth: i < rows.length - 1 ? 1 : 0, borderColor: C.line }}>
           <Tx s="row">{t}</Tx><Chevron />
         </Pressable>
       ))}
@@ -34,20 +39,58 @@ function QuickLog() {
   );
 }
 
+// ---------- log a food: amount, preparation, meal ----------
+const PREPS: Record<string, string[]> = {
+  broccoli: ['Raw', 'Steamed', 'Roasted', 'Sautéed'], 'baby-spinach': ['Raw', 'Sautéed', 'Steamed'], 'green-lentils': ['Boiled', 'Canned'],
+  'teriyaki-salmon': ['Baked', 'Grilled', 'Pan-seared'], 'salmon-bowl': ['As made'], walnuts: ['Raw', 'Toasted'], 'sunflower-seeds': ['Raw', 'Roasted'],
+  blueberries: ['Fresh', 'Frozen'], avocado: ['Fresh'], 'brown-rice': ['Cooked'],
+};
+function LogFood() {
+  const { foodId, day } = useSheets(); const f = getFood(foodId!)!;
+  const [n, setN] = useState(1); const [meal, setMeal] = useState<Meal>(useApp.getState().mealSel);
+  const preps = PREPS[f.id] ?? []; const [prep, setPrep] = useState(preps[0]);
+  const fmtN = (v: number) => (v % 1 === 0 ? String(v) : v.toFixed(2).replace(/0$/, ''));
+  return (
+    <ScrollView keyboardShouldPersistTaps="handled">
+      <SheetTop label={`Add to ${dayName(day)}`} closeLabel="Cancel" onClose={close} />
+      <Tx s="value" numberOfLines={2}>{f.title}</Tx>
+      <Tx s="label" style={{ marginTop: 6 }}>1 serving · {f.serving}</Tx>
+      <Tx s="row" style={{ marginTop: 20, marginBottom: 12 }}>Servings</Tx>
+      <Stepper label={fmtN(n)} onMinus={() => setN(Math.max(0.25, +(n - 0.25).toFixed(2)))} onPlus={() => setN(+(n + 0.25).toFixed(2))} />
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+        {[0.5, 1, 1.5, 2].map((v) => (
+          <Pressable key={v} onPress={() => setN(v)} style={{ flex: 1, borderWidth: 1, borderColor: n === v ? C.ink : C.line, paddingVertical: 10, alignItems: 'center' }}>
+            <Tx s="caption" style={{ color: n === v ? C.ink : C.muted }}>{v === 0.5 ? '½' : v === 1.5 ? '1½' : v}</Tx>
+          </Pressable>
+        ))}
+      </View>
+      {preps.length > 1 ? (<><Tx s="row" style={{ marginTop: 20 }}>Preparation</Tx><Chips items={preps} value={prep} onChange={setPrep} /></>) : null}
+      <Tx s="row" style={{ marginTop: 20 }}>Meal</Tx>
+      <Chips items={MEALS} value={meal} onChange={setMeal} />
+      <View style={{ flexDirection: 'row', marginTop: 20, borderWidth: 1, borderColor: C.line }}>
+        {[[f.kcal, 'kcal'], [f.protein, 'Pro g'], [f.carbs, 'Carb g'], [f.fat, 'Fat g']].map(([v, l], i) => (
+          <View key={String(l)} style={{ flex: 1, alignItems: 'center', paddingVertical: 12, borderLeftWidth: i ? 1 : 0, borderColor: C.line }}>
+            <Tx s="smallValue">{comma((v as number) * n)}</Tx><Tx s="caption" style={{ marginTop: 4 }}>{l}</Tx>
+          </View>
+        ))}
+      </View>
+      <Button label="Add to logbook" onPress={() => { useApp.getState().addFood(f.id, { servings: n, prep: preps.length > 1 ? prep : undefined, meal }, day); close(); }} />
+    </ScrollView>
+  );
+}
+
 function Water() {
-  const [amt, setAmt] = useState(8);
-  const [added, setAdded] = useState(false);
+  const day = useSheets((s) => s.day);
+  const [amt, setAmt] = useState(8); const [added, setAdded] = useState(false);
   const metric = useApp((s) => s.prefs.metric);
   const lab = (oz: number) => (metric ? `${comma(oz * 29.5735)} ml` : `${oz} oz`);
   return (
     <>
-      <SheetTop label="Add water" onClose={() => useSheets.getState().show(null)} />
+      <SheetTop label={`Add water · ${dayName(day)}`} onClose={close} />
       <Tx s="value">How much did you drink?</Tx>
       <View style={{ flexDirection: 'row', gap: 12, marginTop: 20 }}>
-        <View style={{ flex: 1, borderWidth: 1, borderColor: C.line, paddingHorizontal: 16, height: 56, justifyContent: 'center' }}>
-          <Tx s="smallValue">{lab(amt)}</Tx>
-        </View>
-        <Pressable onPress={() => { useApp.getState().addWater(amt); setAdded(true); setTimeout(() => { setAdded(false); useSheets.getState().show(null); }, 500); }} style={{ width: 56, height: 56, borderWidth: 1, borderColor: C.ink, backgroundColor: added ? C.ink : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ flex: 1, borderWidth: 1, borderColor: C.line, paddingHorizontal: 16, height: 56, justifyContent: 'center' }}><Tx s="smallValue">{lab(amt)}</Tx></View>
+        <Pressable onPress={() => { if (added) return; useApp.getState().addWater(amt, day); setAdded(true); setTimeout(() => { setAdded(false); close(); }, 500); }} style={{ width: 56, height: 56, borderWidth: 1, borderColor: C.ink, backgroundColor: added ? C.ink : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
           <Tx s="smallValue" style={{ color: added ? C.bg : C.ink }}>{added ? '✓' : '+'}</Tx>
         </Pressable>
       </View>
@@ -63,14 +106,26 @@ function Water() {
 }
 
 const TYPES: [string, boolean][] = [['Run', true], ['Walk', true], ['Cycle', true], ['Swim', true], ['Strength', false], ['HIIT', false], ['Yoga', false]];
+function NumField({ label, unit, value, onChange }: { label: string; unit: string; value: string; onChange: (s: string) => void }) {
+  return (
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderColor: C.line }}>
+      <Tx s="row">{label}</Tx>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <TextInput value={value} onChangeText={(t) => onChange(t.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" placeholder="Optional" placeholderTextColor={C.muted} style={{ color: C.ink, fontFamily: F.sansLight, fontSize: 15, textAlign: 'right', minWidth: 80, paddingVertical: 6 }} />
+        <Tx s="label" style={{ textTransform: 'none', width: 32 }}>{unit}</Tx>
+      </View>
+    </View>
+  );
+}
 function ActivitySheet() {
+  const day = useSheets((s) => s.day);
   const [type, setType] = useState('Run'); const [open, setOpen] = useState<'type' | 'int' | null>(null);
   const [h, setH] = useState(0); const [m, setM] = useState(45); const [intensity, setInt] = useState<string | undefined>();
+  const [dist, setDist] = useState(''); const [hr, setHr] = useState(''); const [kcal, setKcal] = useState(''); const [notes, setNotes] = useState('');
   const cardio = TYPES.find((t) => t[0] === type)![1];
-  const Field = ({ label, value, onPress, dd }: { label: string; value: string; onPress?: () => void; dd?: boolean }) => (
-    <Pressable onPress={onPress} disabled={!onPress} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1, borderColor: C.line }}>
-      <Tx s="row">{label}</Tx>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Tx s="label" style={{ textTransform: 'none' }}>{value}</Tx>{dd ? <Chevron dir="down" /> : null}</View>
+  const Dd = ({ label, value, onPress }: { label: string; value: string; onPress: () => void }) => (
+    <Pressable onPress={onPress} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1, borderColor: C.line }}>
+      <Tx s="row">{label}</Tx><View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Tx s="label" style={{ textTransform: 'none' }}>{value}</Tx><Chevron dir="down" /></View>
     </Pressable>
   );
   const Step = ({ v, set, step, max, unit }: { v: number; set: (n: number) => void; step: number; max: number; unit: string }) => (
@@ -81,10 +136,10 @@ function ActivitySheet() {
     </View>
   );
   return (
-    <ScrollView style={{ maxHeight: 620 }}>
-      <SheetTop label="Add activity" closeLabel="Cancel" onClose={() => useSheets.getState().show(null)} />
+    <ScrollView keyboardShouldPersistTaps="handled">
+      <SheetTop label={`Add activity · ${dayName(day)}`} closeLabel="Cancel" onClose={close} />
       <Tx s="value">Log a workout</Tx>
-      <Field label="Type" value={type} dd onPress={() => setOpen(open === 'type' ? null : 'type')} />
+      <Dd label="Type" value={type} onPress={() => setOpen(open === 'type' ? null : 'type')} />
       {open === 'type' && TYPES.map(([t, c]) => (
         <Pressable key={t} onPress={() => { setType(t); setOpen(null); }} style={{ paddingLeft: 16, paddingVertical: 12, flexDirection: 'row', justifyContent: 'space-between' }}><Tx s="row">{t}</Tx><Tx s="caption">{c ? 'Cardio' : ''}</Tx></Pressable>
       ))}
@@ -92,48 +147,81 @@ function ActivitySheet() {
       <View style={{ flexDirection: 'row', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderColor: C.line }}>
         <Step v={h} set={setH} step={1} max={9} unit="h" /><Step v={m} set={setM} step={5} max={55} unit="min" />
       </View>
-      {cardio ? <Field label="Distance" value="Optional · mi" /> : null}
-      <Field label="Avg heart rate" value="Optional · bpm" />
-      <Field label="Intensity" value={intensity ?? 'Optional'} dd onPress={() => setOpen(open === 'int' ? null : 'int')} />
+      {cardio ? <NumField label="Distance" unit="mi" value={dist} onChange={setDist} /> : null}
+      <NumField label="Avg heart rate" unit="bpm" value={hr} onChange={setHr} />
+      <Dd label="Intensity" value={intensity ?? 'Optional'} onPress={() => setOpen(open === 'int' ? null : 'int')} />
       {open === 'int' && ['Light', 'Moderate', 'Vigorous'].map((t) => (
         <Pressable key={t} onPress={() => { setInt(t); setOpen(null); }} style={{ paddingLeft: 16, paddingVertical: 12 }}><Tx s="row">{t}</Tx></Pressable>
       ))}
-      <Field label="Calories burned" value="Optional · kcal" />
-      <Field label="Notes" value="Optional" />
-      <Button label="Save activity" onPress={() => { useApp.getState().addActivity({ type, minutes: h * 60 + m, intensity }); useSheets.getState().show(null); }} />
+      <NumField label="Calories burned" unit="kcal" value={kcal} onChange={setKcal} />
+      <View style={{ paddingVertical: 10, borderBottomWidth: 1, borderColor: C.line }}>
+        <TextInput value={notes} onChangeText={setNotes} placeholder="Notes (optional)" placeholderTextColor={C.muted} style={{ color: C.ink, fontFamily: F.sansLight, fontSize: 15, paddingVertical: 6 }} />
+      </View>
+      <Button label="Save activity" onPress={() => {
+        if (h * 60 + m === 0) return;
+        useApp.getState().addActivity({ type, minutes: h * 60 + m, intensity, kcal: kcal ? Math.round(+kcal) : undefined }, day); close();
+      }} />
     </ScrollView>
   );
 }
 
-function EditTarget() {
-  const k = useSheets((s) => s.target)!; const cur = useApp((s) => s.targets[k]);
-  const [v, setV] = useState(cur); const [lo, hi, step, unit] = TARGET_RANGE[k];
-  const warn = v < lo || v > hi;
-  const label = { kcal: 'Calories', protein: 'Protein', carbs: 'Carbs', fat: 'Fat', fiber: 'Fiber' }[k];
+function Calories() {
+  const cur = useApp((s) => s.targets.kcal); const split = useApp((s) => s.split);
+  const [v, setV] = useState(cur); const [lo, hi, step] = TARGET_RANGE.kcal; const warn = v < lo || v > hi;
+  const g = gramsFrom(v, split);
   return (
     <>
-      <SheetTop label="Daily target" closeLabel="Cancel" onClose={() => useSheets.getState().show(null)} />
-      <Tx s="value">{label}</Tx>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 20 }}>
-        <Pressable onPress={() => setV(Math.max(0, v - step))} style={{ width: 56, height: 56, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' }}><Tx s="smallValue">−</Tx></Pressable>
-        <Tx s="value" style={{ flex: 1, textAlign: 'center' }}>{comma(v)} {unit}</Tx>
-        <Pressable onPress={() => setV(v + step)} style={{ width: 56, height: 56, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' }}><Tx s="smallValue">+</Tx></Pressable>
+      <SheetTop label="Daily target" closeLabel="Cancel" onClose={close} />
+      <Tx s="value">Calories</Tx>
+      <View style={{ marginTop: 20 }}><Stepper label={`${comma(v)} kcal`} onMinus={() => setV(Math.max(0, v - step))} onPlus={() => setV(v + step)} /></View>
+      <Tx s="desc" style={{ marginTop: 12 }}>{warn ? 'That’s well outside the typical range for most adults. Tap Save anyway if this is intentional, for example on advice from a dietitian.' : `Macros follow your split: ${g.protein} g protein · ${g.carbs} g carbs · ${g.fat} g fat`}</Tx>
+      <Button label={warn ? 'Save anyway' : 'Save'} onPress={() => { useApp.getState().setTarget('kcal', v); close(); }} />
+    </>
+  );
+}
+
+const PCTS = Array.from({ length: 76 }, (_, i) => i + 5); // 5–80 %
+function MacroSplit() {
+  const kcal = useApp((s) => s.targets.kcal); const cur = useApp((s) => s.split);
+  const [sp, setSp] = useState<Split>(cur);
+  const total = sp.protein + sp.carbs + sp.fat; const g = gramsFrom(kcal, sp);
+  const col = (k: keyof Split, label: string, grams: number) => (
+    <View style={{ alignItems: 'center' }}>
+      <Tx s="label">{label}</Tx>
+      <Wheel values={PCTS} value={sp[k]} onChange={(v) => setSp({ ...sp, [k]: v })} format={(v) => `${v}%`} />
+      <Tx s="smallValue" style={{ marginTop: 8 }}>{grams} g</Tx>
+    </View>
+  );
+  return (
+    <>
+      <SheetTop label="Macro split" closeLabel="Cancel" onClose={close} />
+      <Tx s="value">Of {comma(kcal)} kcal</Tx>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 20 }}>
+        {col('protein', 'Protein', g.protein)}{col('carbs', 'Carbs', g.carbs)}{col('fat', 'Fat', g.fat)}
       </View>
-      <Tx s="desc" style={{ marginTop: 12 }}>{warn ? 'That’s well outside the typical range for most adults. Tap Save anyway if this is intentional, for example on advice from a dietitian.' : `Typical range for most adults: ${comma(lo)}–${comma(hi)} ${unit}`}</Tx>
-      <Button label={warn ? 'Save anyway' : 'Save'} onPress={() => { useApp.getState().setTarget(k, v); useSheets.getState().show(null); }} />
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 20 }}>
+        <Tx s="label">Total</Tx><Tx s="label" style={{ color: total === 100 ? C.ink : C.accent }}>{total}%{total === 100 ? '' : ` · must equal 100%`}</Tx>
+      </View>
+      <Button label="Save" style={{ opacity: total === 100 ? 1 : 0.35 }} onPress={() => { if (total !== 100) return; useApp.getState().setSplit(sp); close(); }} />
+    </>
+  );
+}
+
+function Fiber() {
+  const cur = useApp((s) => s.targets.fiber); const [v, setV] = useState(cur); const [lo, hi] = TARGET_RANGE.fiber;
+  return (
+    <>
+      <SheetTop label="Daily target" closeLabel="Cancel" onClose={close} />
+      <Tx s="value">Fiber</Tx>
+      <View style={{ marginTop: 20 }}><Stepper label={`${v} g`} onMinus={() => setV(Math.max(0, v - 1))} onPlus={() => setV(v + 1)} /></View>
+      <Tx s="desc" style={{ marginTop: 12 }}>Typical range for most adults: {lo}–{hi} g</Tx>
+      <Button label="Save" onPress={() => { useApp.getState().setTarget('fiber', v); close(); }} />
     </>
   );
 }
 
 export function Sheets() {
   const open = useSheets((s) => s.open);
-  const close = () => useSheets.getState().show(null);
-  return (
-    <>
-      <Sheet visible={open === 'quick'} onClose={() => { close(); useApp.getState().finishLogging(); }}><QuickLog /></Sheet>
-      <Sheet visible={open === 'water'} onClose={close}><Water /></Sheet>
-      <Sheet visible={open === 'activity'} onClose={close}><ActivitySheet /></Sheet>
-      <Sheet visible={open === 'target'} onClose={close}>{open === 'target' ? <EditTarget /> : null}</Sheet>
-    </>
-  );
+  const body = open === 'quick' ? <QuickLog /> : open === 'water' ? <Water /> : open === 'activity' ? <ActivitySheet /> : open === 'kcal' ? <Calories /> : open === 'split' ? <MacroSplit /> : open === 'fiber' ? <Fiber /> : open === 'food' ? <LogFood key={useSheets.getState().foodId} /> : null;
+  return <Sheet visible={open !== null} onClose={() => { if (open === 'quick') useApp.getState().finishLogging(); close(); }}>{body}</Sheet>;
 }

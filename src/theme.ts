@@ -19,9 +19,9 @@ export const F = {
 
 // Text styles (Figma: Serif/Display 64 … Mono/Caption 9)
 export const T = {
-  display: { fontFamily: F.serif, fontSize: 64, letterSpacing: -1.28, color: C.ink },
-  title: { fontFamily: F.serif, fontSize: 48, lineHeight: 46, letterSpacing: -0.48, color: C.ink },
-  value: { fontFamily: F.serif, fontSize: 32, letterSpacing: -0.32, color: C.ink },
+  display: { fontFamily: F.serif, fontSize: 64, lineHeight: 76, letterSpacing: -1.28, color: C.ink },
+  title: { fontFamily: F.serif, fontSize: 48, lineHeight: 58, letterSpacing: -0.48, color: C.ink },
+  value: { fontFamily: F.serif, fontSize: 32, lineHeight: 40, letterSpacing: -0.32, color: C.ink },
   rowValue: { fontFamily: F.serif, fontSize: 24, letterSpacing: -0.24, color: C.ink },
   smallValue: { fontFamily: F.serif, fontSize: 20, letterSpacing: -0.2, color: C.ink },
   row: { fontFamily: F.sansLight, fontSize: 15, color: C.ink },

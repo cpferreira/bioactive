@@ -16,7 +16,7 @@ export default function FoodPillar() {
       {k === 'Safety' ? <SafetyBody flags={f.flags} ok={f.ok} /> : (
         <>
           {f.compounds[k] ? <CompoundRows rows={f.compounds[k]} foodName={name} foodId={f.id} /> : <Tx s="desc" style={{ paddingTop: 24 }}>Compounds aren’t estimated for this food yet.</Tx>}
-          <Button label="Mechanisms & studies →" onPress={() => router.push('/methods')} />
+          <Button label="How scores work →" onPress={() => router.push('/methods')} />
         </>
       )}
     </Screen>

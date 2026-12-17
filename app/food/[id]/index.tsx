@@ -5,6 +5,7 @@ import { getFood, PILLARS, PILLAR_NAME, microNum, MICROS } from '../../../src/da
 import { microPct } from '../../../src/engine';
 import { Screen, Section, Tx, Chevron, Bar } from '../../../src/ui';
 import { AddToggle } from '../../search';
+import { useApp } from '../../../src/store';
 import { C } from '../../../src/theme';
 
 export function MicroRow({ name, amount, pct, divider = true }: { name: string; amount: string; pct: number; divider?: boolean }) {
@@ -22,6 +23,7 @@ export function MicroRow({ name, amount, pct, divider = true }: { name: string; 
 export default function FoodPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const f = getFood(id!);
+  const dayK = useApp((s) => s.logDay ?? s.day);
   if (!f) return <Screen back><Tx s="row">Food not found.</Tx></Screen>;
   const nums = microNum(f);
   const pcts = nums.map((v, i) => microPct(i, v));
@@ -29,7 +31,7 @@ export default function FoodPage() {
   const estimated = PILLARS.some((p) => f.pts[p] > 0);
   const rows = PILLARS.map((p) => ({ p, v: f.pts[p] })).sort((a, b) => b.v - a.v);
   return (
-    <Screen back right={<AddToggle foodId={f.id} />}>
+    <Screen back right={<AddToggle foodId={f.id} dayK={dayK} />}>
       <View style={{ paddingTop: 4 }}><Tx s="title">{f.title}</Tx></View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 16 }}>
         <Tx s="label">{f.brand}</Tx>

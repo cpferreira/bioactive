@@ -6,29 +6,35 @@ import { comma } from '../src/engine';
 import { useSheets } from '../src/sheets';
 import { Screen, Title, Section, Row, Switch, Tx } from '../src/ui';
 import { C } from '../src/theme';
-
-const TARGETS: [keyof ReturnType<typeof useApp.getState>['targets'], string, string][] = [
-  ['kcal', 'Calories', 'kcal'], ['protein', 'Protein', 'g'], ['carbs', 'Carbs', 'g'], ['fat', 'Fat', 'g'], ['fiber', 'Fiber', 'g'],
-];
+import { healthAvailable, connectHealth } from '../src/health';
 
 export default function Profile() {
-  const targets = useApp((s) => s.targets); const prefs = useApp((s) => s.prefs); const devices = useApp((s) => s.devices);
+  const targets = useApp((s) => s.targets); const split = useApp((s) => s.split); const prefs = useApp((s) => s.prefs); const devices = useApp((s) => s.devices);
   const set = useApp.getState().setPref;
   const toggle = (k: keyof typeof prefs, label: string, caption: string, last = false) => (
     <Row title={label} caption={caption} right={<Switch on={prefs[k]} onChange={(v) => set(k, v)} />} divider={!last} />
   );
   const extra = Object.entries(devices).filter(([, on]) => on).map(([id]) => id);
+  const show = useSheets.getState().show;
   return (
     <Screen>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, paddingTop: 8 }}>
         <View style={{ width: 56, height: 56, borderRadius: 28, borderWidth: 1, borderColor: C.ink, alignItems: 'center', justifyContent: 'center' }}><Tx s="smallValue">CF</Tx></View>
         <View><Tx s="value">Cate Ferreira</Tx><Tx s="label">On this device</Tx></View>
       </View>
 
-      <Section label="Daily targets" right="Edit" />
-      {TARGETS.map(([k, label, unit], i) => (
-        <Row key={k} title={label} value={`${comma(targets[k])}${unit === 'kcal' ? '' : ' g'}`} chevron onPress={() => useSheets.getState().show('target', k)} divider={i < TARGETS.length - 1} />
-      ))}
+      <Section label="Daily targets" />
+      <Row title="Calories" value={`${comma(targets.kcal)}`} caption={prefs.exerciseKcal ? 'Plus calories burned in workouts' : undefined} chevron onPress={() => show('kcal')} />
+      <Row title="Macro split" caption="Protein · Carbs · Fat" value={`${split.protein} / ${split.carbs} / ${split.fat}%`} chevron onPress={() => show('split')} />
+      <View style={{ flexDirection: 'row', borderBottomWidth: 1, borderColor: C.line }}>
+        {([['Protein', targets.protein], ['Carbs', targets.carbs], ['Fat', targets.fat]] as [string, number][]).map(([l, g], i) => (
+          <View key={l} style={{ flex: 1, paddingVertical: 14, borderLeftWidth: i ? 1 : 0, borderColor: C.line, alignItems: 'center' }}>
+            <Tx s="smallValue">{g} g</Tx><Tx s="caption" style={{ marginTop: 4 }}>{l}</Tx>
+          </View>
+        ))}
+      </View>
+      <Row title="Fiber" value={`${targets.fiber} g`} chevron onPress={() => show('fiber')} />
+      {toggle('exerciseKcal', 'Add exercise calories', 'Raise the day’s calorie goal by what workouts burn', true)}
 
       <Section label="Preferences" />
       {toggle('recs', 'Recommendations', 'Show on the home page')}
@@ -36,7 +42,8 @@ export default function Profile() {
       {toggle('metric', 'Metric units', 'ml instead of oz', true)}
 
       <Section label="Connected" />
-      <Row title="Apple Watch" caption="Workouts and active calories" right={<Switch on={prefs.watch} onChange={(v) => set('watch', v)} />} />
+      <Row title="Apple Watch" caption={healthAvailable() ? 'Workouts, steps and active calories' : 'Needs the installed app; not available in Expo Go'} right={<Switch on={prefs.watch} onChange={async (v) => { set('watch', v); if (v) await connectHealth(); }} />} />
+      {toggle('syncActivity', 'Add tracker activity', 'Workouts and steps go into your logbook automatically')}
       {extra.map((id) => <Row key={id} title={id} caption="Connected" right={<Switch on onChange={() => useApp.getState().toggleDevice(id)} />} />)}
       <Row title="Add a health tracker" chevron onPress={() => router.push('/trackers')} divider={false} />
 

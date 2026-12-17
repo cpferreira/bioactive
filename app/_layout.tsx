@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { View } from 'react-native';
+import { View, AppState } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -10,6 +10,7 @@ import { useApp } from '../src/store';
 import { Sheets } from '../src/sheets';
 import { TabBar } from '../src/tabbar';
 import { C } from '../src/theme';
+import { syncDay, syncToday } from '../src/health';
 
 export default function Root() {
   const [loaded] = useFonts({ InstrumentSerif_400Regular, Inter_300Light, Inter_400Regular, IBMPlexMono_400Regular });
@@ -17,6 +18,13 @@ export default function Root() {
     const done = () => useApp.getState().seed();
     if (useApp.persist.hasHydrated()) done();
     else return useApp.persist.onFinishHydration(done);
+  }, []);
+  // Pull Apple Health workouts and steps for today and for whichever day is open
+  useEffect(() => {
+    syncToday();
+    const unsub = useApp.subscribe((s, p) => { if (s.day !== p.day) syncDay(s.day); });
+    const app = AppState.addEventListener('change', (st) => { if (st === 'active') { syncToday(); syncDay(useApp.getState().day); } });
+    return () => { unsub(); app.remove(); };
   }, []);
   if (!loaded) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
   return (

@@ -3,13 +3,24 @@ import { FOODS, getFood, MICROS, MICRO_DV, MICRO_DEC, MICRO_UNIT, PILLARS, Pilla
 
 export type Meal = 'Breakfast' | 'Lunch' | 'Snack' | 'Dinner';
 export const MEALS: Meal[] = ['Breakfast', 'Lunch', 'Snack', 'Dinner'];
-export type Entry = { id: string; foodId: string; meal: Meal; time: string; servings: number; isNew?: boolean };
+export type Entry = { id: string; foodId: string; meal: Meal; time: string; servings: number; prep?: string; isNew?: boolean };
 export type Activity = { id: string; type: string; minutes: number; intensity?: string; kcal?: number; source: 'watch' | 'manual'; time: string };
-export type DayLog = { entries: Entry[]; waterOz: number; activities: Activity[] };
+export type DayLog = { entries: Entry[]; waterOz: number; activities: Activity[]; steps?: number };
 export type Targets = { kcal: number; protein: number; carbs: number; fat: number; fiber: number };
+export type Split = { protein: number; carbs: number; fat: number }; // % of calories, sums to 100
+export const DEFAULT_SPLIT: Split = { protein: 24, carbs: 47, fat: 29 };
+// Cronometer-style: grams follow from calories × split (4 / 4 / 9 kcal per g)
+export const gramsFrom = (kcal: number, sp: Split) => ({ protein: Math.round((kcal * sp.protein) / 100 / 4), carbs: Math.round((kcal * sp.carbs) / 100 / 4), fat: Math.round((kcal * sp.fat) / 100 / 9) });
+export const activityKcal = (day: DayLog) => day.activities.reduce((n, a) => n + (a.kcal || 0), 0);
+// Day's targets, with exercise calories added on top (macros scale with the split) when that preference is on
+export function dayTargets(base: Targets, sp: Split, day: DayLog, addExercise: boolean): Targets & { bonus: number } {
+  const bonus = addExercise ? activityKcal(day) : 0;
+  const kcal = base.kcal + bonus;
+  return { ...base, kcal, ...gramsFrom(kcal, sp), bonus };
+}
 
 export const WATER_GOAL_OZ = 91;
-export const DEFAULT_TARGETS: Targets = { kcal: 2000, protein: 120, carbs: 236, fat: 64, fiber: 30 };
+export const DEFAULT_TARGETS: Targets = { kcal: 2000, protein: 120, carbs: 235, fat: 64, fiber: 30 };
 export const TARGET_RANGE: Record<keyof Targets, [number, number, number, string]> = {
   kcal: [1200, 4000, 50, 'kcal'], protein: [40, 250, 5, 'g'], carbs: [100, 400, 5, 'g'], fat: [30, 150, 2, 'g'], fiber: [20, 60, 1, 'g'],
 };
@@ -38,6 +49,18 @@ export function totals(day: DayLog): Totals {
   t.safety = safetyK > 0 ? Math.round(safetyW / safetyK) : null;
   t.kcal = Math.round(t.kcal);
   return t;
+}
+
+// Average of several days' totals (for weekly gaps)
+export function averageTotals(list: Totals[]): Totals {
+  const base = totals(emptyDay()); const n = list.length;
+  if (!n) return base;
+  const avg = (f: (t: Totals) => number) => list.reduce((a, t) => a + f(t), 0) / n;
+  base.kcal = Math.round(avg((t) => t.kcal)); base.protein = avg((t) => t.protein); base.carbs = avg((t) => t.carbs); base.fat = avg((t) => t.fat); base.fiber = avg((t) => t.fiber);
+  base.micros = base.micros.map((_, i) => avg((t) => t.micros[i]));
+  for (const p of PILLARS) base.scores[p] = Math.round(avg((t) => t.scores[p]));
+  base.count = Math.round(avg((t) => t.count));
+  return base;
 }
 
 // ---------- formatting ----------

@@ -3,9 +3,9 @@ import { View, Pressable } from 'react-native';
 import { router } from 'expo-router';
 import Svg, { Line, Path } from 'react-native-svg';
 import { useApp, relLabel, fmtDate, addDays } from '../src/store';
-import { totals, recommendations, comma, fmtMicro, microPct, fmtOz, WATER_GOAL_OZ, emptyDay } from '../src/engine';
+import { totals, recommendations, comma, fmtMicro, microPct, fmtOz, WATER_GOAL_OZ, emptyDay, dayTargets } from '../src/engine';
 import { HOME_MICROS, MICROS, PILLARS, PILLAR_SHORT, getFood, Pillar } from '../src/data/foods';
-import { Screen, Section, Tx, Ring, Bar, Chevron, Row } from '../src/ui';
+import { Screen, Section, Tx, Ring, Bar, Chevron, Row, DaySwap } from '../src/ui';
 import { C, S } from '../src/theme';
 
 const POS: Record<Pillar, [number, number]> = { Inflammation: [0, 150], Gut: [36, 78], Heart: [104, 22], Brain: [186, 22], Repair: [254, 78], Eyes: [290, 150] };
@@ -19,10 +19,12 @@ export function DayHeader() {
       <View style={{ width: 36 }} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
         <Pressable hitSlop={14} onPress={() => useApp.getState().setDay(addDays(day, -1))}><Chevron dir="left" color={C.muted} size={9} /></Pressable>
-        <View style={{ alignItems: 'center' }}>
-          <Tx s="title">{label}</Tx>
-          <Tx s="label" style={{ marginTop: 6 }}>{fmtDate(day)}</Tx>
-        </View>
+        <DaySwap day={day}>
+          <View style={{ alignItems: 'center', width: 216 }}>
+            <Tx s="title" fit>{label}</Tx>
+            <Tx s="label" style={{ marginTop: 2 }}>{fmtDate(day)}</Tx>
+          </View>
+        </DaySwap>
         <Pressable hitSlop={14} onPress={() => useApp.getState().setDay(addDays(day, 1))}><Chevron dir="right" color={C.muted} size={9} /></Pressable>
       </View>
       <Pressable onPress={() => router.navigate('/profile')} style={{ width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: C.accent, alignItems: 'center', justifyContent: 'center' }}><Tx s="caption" style={{ color: C.ink }}>CF</Tx></Pressable>
@@ -33,8 +35,9 @@ export function DayHeader() {
 export default function Home() {
   const day = useApp((s) => s.day);
   const log = useApp((s) => s.days[day]) ?? emptyDay();
-  const targets = useApp((s) => s.targets);
+  const base = useApp((s) => s.targets); const split = useApp((s) => s.split);
   const prefs = useApp((s) => s.prefs);
+  const targets = useMemo(() => dayTargets(base, split, log, prefs.exerciseKcal), [base, split, log, prefs.exerciseKcal]);
   const t = useMemo(() => totals(log), [log]);
   const [mode, setMode] = useState<'Consumed' | 'Remaining'>('Consumed');
   const recs = useMemo(() => recommendations(log, t, prefs.metric), [log, t, prefs.metric]);
@@ -43,6 +46,7 @@ export default function Home() {
   return (
     <Screen>
       <DayHeader />
+      <DaySwap day={day}>
       <Section label="Health scores" right="/ 100" />
       {/* Pillar arc with the Ingredient Safety dial in the middle */}
       <View style={{ height: 268, marginTop: 12 }}>
@@ -76,6 +80,7 @@ export default function Home() {
           );
         })}
       </View>
+      {targets.bonus ? <Tx s="desc" style={{ marginTop: 10 }}>Goal includes {comma(targets.bonus)} kcal from workouts</Tx> : null}
 
       <Section label="Micronutrients" right="% Daily value" />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
@@ -86,7 +91,7 @@ export default function Home() {
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
                 <Tx s="row">{name}</Tx><Tx s="smallValue">{microPct(i, v)}%</Tx>
               </View>
-              <Tx s="caption" style={{ marginTop: 2 }}>{fmtMicro(i, v)}</Tx>
+              <Tx s="caption" style={{ marginTop: 2, textTransform: 'none' }}>{fmtMicro(i, v)}</Tx>
               <Bar pct={microPct(i, v) / 100} />
             </View>
           );
@@ -122,6 +127,7 @@ export default function Home() {
           {recs.map((r, i) => <Row key={r.title} title={r.title} caption={r.body} chevron={!!r.target} onPress={r.target ? () => router.push(`/food/${r.target}`) : undefined} divider={i < recs.length - 1} />)}
         </>
       ) : null}
+      </DaySwap>
     </Screen>
   );
 }

@@ -34,7 +34,7 @@ export default function CompoundPage() {
       <Section label="Evidence" />
       <Tx s="value" style={{ paddingTop: 12 }}>{c?.strength ?? 'Early'}</Tx>
       <Tx s="caption" style={{ marginTop: 6 }}>Best study type · {c?.study ?? 'Cell'}</Tx>
-      <Button label="View studies →" onPress={() => router.push('/methods')} />
+      <Button label="View studies →" onPress={() => router.push({ pathname: '/studies/[name]', params: { name: name! } })} />
     </Screen>
   );
 }

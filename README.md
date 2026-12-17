@@ -26,3 +26,12 @@ Health scores and compound levels are bundled for the 17 foods in `src/data/food
 - `src/store.ts`: on-device state (zustand + AsyncStorage)
 - `src/ui.tsx`, `src/sheets.tsx`, `src/tabbar.tsx`: shared components, bottom sheets, tab bar
 - `src/usda.ts`: USDA and Open Food Facts lookups
+
+## Install it as a real app (iPhone)
+
+Apple Health only works in an installed build, not in Expo Go.
+
+1. Join the Apple Developer Program ($99/year).
+2. `npx eas-cli@latest login` (your Expo account).
+3. `npx eas-cli@latest build -p ios --profile preview`. EAS asks to sign in to your Apple account and sets up certificates. When the build finishes, open the link on your iPhone to install it.
+4. For TestFlight or the App Store: `npx eas-cli@latest build -p ios --profile production`, then `npx eas-cli@latest submit -p ios`.
