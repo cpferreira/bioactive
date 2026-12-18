@@ -1,14 +1,14 @@
 {
   "expo": {
-    "name": "Bioactive",
-    "slug": "bioactive",
+    "name": "Probe",
+    "slug": "probe",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.cpferreira.bioactive",
+      "bundleIdentifier": "com.cpferreira.probe",
       "buildNumber": "1",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -22,13 +22,13 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.cpferreira.bioactive"
+      "package": "com.cpferreira.probe"
     },
     "web": {
       "bundler": "metro",
       "output": "single"
     },
-    "scheme": "bioactive",
+    "scheme": "probe",
     "backgroundColor": "#0b0b0c",
     "plugins": [
       "expo-router",
@@ -55,7 +55,7 @@
       [
         "@kingstinct/react-native-healthkit",
         {
-          "NSHealthShareUsageDescription": "Bioactive reads your workouts, steps and active calories to fill in your activity log and adjust your daily calorie goal.",
+          "NSHealthShareUsageDescription": "Probe reads your workouts, steps and active calories to fill in your activity log and adjust your daily calorie goal.",
           "NSHealthUpdateUsageDescription": false,
           "background": false
         }

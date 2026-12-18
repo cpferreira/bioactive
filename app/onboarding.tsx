@@ -60,7 +60,7 @@ export default function Onboarding() {
   };
   return (
     <Screen back={!!edit}>
-      <Title sub="A few details to set your daily targets. You can change any of it later in Profile.">{edit ? 'Your details' : 'Welcome to Bioactive'}</Title>
+      <Title sub="A few details to set your daily targets. You can change any of it later in Profile.">{edit ? 'Your details' : 'Welcome to Probe'}</Title>
       <Section label="You" />
       <View style={{ borderBottomWidth: 1, borderColor: C.line, paddingVertical: 8 }}>
         <TextInput value={name} onChangeText={setName} placeholder="First name (optional)" placeholderTextColor={C.muted} style={{ color: C.ink, fontFamily: F.sansLight, fontSize: 15, paddingVertical: 6 }} />

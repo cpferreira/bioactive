@@ -5,13 +5,13 @@ export const CONTACT_EMAIL = 'CONTACT_EMAIL'; // TODO: replace with the address 
 export const EFFECTIVE = 'December 18, 2026';
 
 export const DISCLAIMER =
-  'Bioactive gives estimates for general wellness. It doesn’t diagnose, treat, cure or prevent any disease, and it isn’t a substitute for advice from a doctor or registered dietitian. Compound amounts are averages from published data, and real foods vary with variety, ripeness, storage and cooking. Talk to a health professional before changing your diet for a medical reason, if you’re pregnant or breastfeeding, or if you take medicine that food can affect.';
+  'Probe gives estimates for general wellness. It doesn’t diagnose, treat, cure or prevent any disease, and it isn’t a substitute for advice from a doctor or registered dietitian. Compound amounts are averages from published data, and real foods vary with variety, ripeness, storage and cooking. Talk to a health professional before changing your diet for a medical reason, if you’re pregnant or breastfeeding, or if you take medicine that food can affect.';
 
 export type Section = { title: string; body: string[] };
 
 export const PRIVACY: Section[] = [
   { title: 'The short version', body: [
-    'Bioactive works without an account, and everything you log stays on your phone. If you create an account, your data is backed up to our database so it can sync between your devices.',
+    'Probe works without an account, and everything you log stays on your phone. If you create an account, your data is backed up to our database so it can sync between your devices.',
     'We don’t sell your data, show ads, or use tracking or analytics tools. Apple Health data is never used for advertising or shared with data brokers.',
   ] },
   { title: 'What stays on your phone', body: [
@@ -37,7 +37,7 @@ export const PRIVACY: Section[] = [
     'Account data: until you delete your account. Cached food lookups and analyses: up to 30 days, or longer for analyses, which contain no personal data. Food reports: until they’re reviewed.',
   ] },
   { title: 'Children', body: [
-    'Bioactive isn’t meant for children under 13, and we don’t knowingly collect data from them. If you think a child has created an account, contact us and we’ll delete it.',
+    'Probe isn’t meant for children under 13, and we don’t knowingly collect data from them. If you think a child has created an account, contact us and we’ll delete it.',
   ] },
   { title: 'Your choices and rights', body: [
     'You can see and change everything you’ve logged in the app, export it by syncing to a new device, and delete it by deleting your account or the app. Depending on where you live, you may have rights to access, correct, delete or move your data; contact us to use them.',

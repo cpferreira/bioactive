@@ -1,4 +1,4 @@
-# Bioactive
+# Probe
 
 Nutrition tracker that goes past macros: health scores from bioactive compounds, ingredient safety and micronutrient gaps. Built with Expo (React Native) to match the Figma prototype.
 

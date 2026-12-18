@@ -30,7 +30,7 @@ async function nearby(lat0: number, lon0: number): Promise<Store[]> {
   let j: any = null;
   for (const m of MIRRORS) {
     try {
-      const r = await fetchTimeout(`${m}?data=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json', 'User-Agent': 'Bioactive/1.0 (nutrition app)' } }, 12000);
+      const r = await fetchTimeout(`${m}?data=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json', 'User-Agent': 'Probe/1.0 (nutrition app)' } }, 12000);
       if (!r.ok) continue;
       j = await r.json(); break;
     } catch { /* next mirror */ }
