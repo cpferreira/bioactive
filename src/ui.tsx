@@ -266,7 +266,9 @@ export function Collapser({ label, right, open, onToggle }: { label: string; rig
 export function SwipeRow({ children, onDelete, onPress }: { children: React.ReactNode; onDelete: () => void; onPress?: () => void }) {
   const x = useRef(new Animated.Value(0)).current; const h = useRef(new Animated.Value(1)).current;
   const W = 88; const open = useRef(false); const moved = useRef(false);
-  const close = () => { open.current = false; Animated.spring(x, { toValue: 0, useNativeDriver: false, friction: 8 }).start(); };
+  const [armed, setArmed] = React.useState(false); const armedRef = useRef(false);
+  const arm = (v: boolean) => { if (armedRef.current !== v) { armedRef.current = v; setArmed(v); } };
+  const close = () => { open.current = false; Animated.spring(x, { toValue: 0, useNativeDriver: false, friction: 8 }).start(({ finished }) => finished && arm(false)); };
   const remove = () => Animated.parallel([
     Animated.timing(x, { toValue: -Dimensions.get('window').width, duration: 220, useNativeDriver: false }),
     Animated.timing(h, { toValue: 0, duration: 260, useNativeDriver: false }),
@@ -275,7 +277,7 @@ export function SwipeRow({ children, onDelete, onPress }: { children: React.Reac
     onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
     onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
     onPanResponderTerminationRequest: () => false,
-    onPanResponderMove: (_, g) => { moved.current = true; x.setValue(Math.min(0, g.dx + (open.current ? -W : 0))); },
+    onPanResponderMove: (_, g) => { moved.current = true; arm(true); x.setValue(Math.min(0, g.dx + (open.current ? -W : 0))); },
     onPanResponderRelease: (_, g) => {
       setTimeout(() => (moved.current = false), 80);
       const d = g.dx + (open.current ? -W : 0);
@@ -287,11 +289,13 @@ export function SwipeRow({ children, onDelete, onPress }: { children: React.Reac
   })).current;
   return (
     <Animated.View style={{ overflow: 'hidden', maxHeight: h.interpolate({ inputRange: [0, 1], outputRange: [0, 200] }), opacity: h }}>
-      <Animated.View style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: W, opacity: x.interpolate({ inputRange: [-2, 0], outputRange: [1, 0], extrapolate: 'clamp' }) }}>
-        <Pressable onPress={remove} style={{ flex: 1, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' }}>
-          <Tx s="label" style={{ color: C.bg }}>Delete</Tx>
-        </Pressable>
-      </Animated.View>
+      {armed ? (
+        <Animated.View style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: W, opacity: x.interpolate({ inputRange: [-2, 0], outputRange: [1, 0], extrapolate: 'clamp' }) }}>
+          <Pressable onPress={remove} style={{ flex: 1, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' }}>
+            <Tx s="label" style={{ color: C.bg }}>Delete</Tx>
+          </Pressable>
+        </Animated.View>
+      ) : null}
       <Animated.View style={{ backgroundColor: C.bg, transform: [{ translateX: x }] }} {...pan.panHandlers}>
         <Pressable disabled={!onPress} onPress={() => { if (moved.current) return; if (open.current) return close(); onPress?.(); }}>{children}</Pressable>
       </Animated.View>

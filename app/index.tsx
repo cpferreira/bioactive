@@ -31,7 +31,7 @@ export function DayHeader() {
         </Pressable>
         <Pressable hitSlop={14} onPress={() => goToDay(addDays(day, 1))}><Chevron dir="right" color={C.muted} size={9} /></Pressable>
       </View>
-      <Pressable onPress={() => router.navigate('/profile')} style={{ width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: C.accent, alignItems: 'center', justifyContent: 'center' }}><Tx s="caption" style={{ color: C.ink }}>{(useApp((s) => s.profile.name) || 'You').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</Tx></Pressable>
+      <Pressable onPress={() => router.dismissTo('/profile')} style={{ width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: C.accent, alignItems: 'center', justifyContent: 'center' }}><Tx s="caption" style={{ color: C.ink }}>{(useApp((s) => s.profile.name) || 'You').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</Tx></Pressable>
     </View>
   );
 }
@@ -107,7 +107,7 @@ export default function Home() {
       <Pressable onPress={() => router.push('/micros')} style={{ alignItems: 'flex-end', paddingTop: 16 }}><Tx s="label" style={{ color: C.ink }}>View all →</Tx></Pressable>
 
       <Section label="Logbook" right={`${comma(t.kcal)} kcal`} />
-      <Pressable onPress={() => router.navigate('/log')}>
+      <Pressable onPress={() => router.dismissTo('/log')}>
         <View style={{ paddingTop: 16, gap: 10 }}>
           {log.entries.length === 0 ? <Tx s="desc">Nothing logged yet</Tx> : log.entries.map((e) => {
             const f = getFood(e.foodId)!;

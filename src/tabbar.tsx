@@ -41,7 +41,7 @@ export function TabBar() {
   if (/^\/scan/.test(path)) return null;
   const active = activeTab(path);
   const item = (t: Tab) => (
-    <Pressable key={t} hitSlop={10} onPress={() => router.navigate(ROUTES[t] as any)} style={{ flex: 1, alignItems: 'center' }}>
+    <Pressable key={t} hitSlop={10} onPress={() => { if (activeTab(path) !== t || path !== ROUTES[t]) router.dismissTo(ROUTES[t] as any); }} style={{ flex: 1, alignItems: 'center' }}>
       <Tx s="caption" style={{ color: active === t ? C.ink : C.muted }}>{t}</Tx>
     </Pressable>
   );

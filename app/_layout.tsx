@@ -37,10 +37,10 @@ export default function Root() {
       <StatusBar style="light" />
       <View style={{ flex: 1, backgroundColor: C.bg }}>
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg }, animation: 'slide_from_right', animationDuration: 450, gestureEnabled: true, freezeOnBlur: true }}>
-          <Stack.Screen name="index" options={{ animation: 'none' }} />
-          <Stack.Screen name="log" options={{ animation: 'none' }} />
-          <Stack.Screen name="plan" options={{ animation: 'none' }} />
-          <Stack.Screen name="profile" options={{ animation: 'none' }} />
+          <Stack.Screen name="index" options={{ animation: 'none', gestureEnabled: false }} />
+          <Stack.Screen name="log" options={{ animation: 'none', gestureEnabled: false }} />
+          <Stack.Screen name="plan" options={{ animation: 'none', gestureEnabled: false }} />
+          <Stack.Screen name="profile" options={{ animation: 'none', gestureEnabled: false }} />
         </Stack>
         <TabBar />
         <Sheets />
