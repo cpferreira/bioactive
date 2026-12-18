@@ -38,7 +38,6 @@ export default function Profile() {
 
       <Section label="Preferences" />
       {toggle('recs', 'Recommendations', 'Show on the home page')}
-      {toggle('reminders', 'Logging reminders', 'A nudge if a meal goes unlogged')}
       {toggle('metric', 'Metric units', 'ml instead of oz', true)}
 
       <Section label="Connected" />

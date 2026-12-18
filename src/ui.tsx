@@ -3,7 +3,8 @@ import { View, Text, Pressable, ScrollView, Animated, Easing, StyleSheet, ViewSt
 import Svg, { Path, Circle, Line } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { C, T, S } from './theme';
+import { C, F, T, S } from './theme';
+import { DURATION, EASE } from './motion';
 
 // ---------- text ----------
 export const Tx = ({ s, style, children, numberOfLines, fit }: { s: keyof typeof T; style?: TextStyle | TextStyle[]; children: React.ReactNode; numberOfLines?: number; fit?: boolean }) => (
@@ -74,20 +75,33 @@ export function Row({ title, caption, value, onPress, chevron, right, divider = 
 }
 
 // Dashed track with accent fill (percent 0..1+)
-export const Bar = ({ pct, style }: { pct: number; style?: ViewStyle }) => (
-  <View style={[{ height: 2, marginTop: 10 }, style]}>
-    <View style={{ position: 'absolute', left: 0, right: 0, top: 0.5, borderTopWidth: 1, borderColor: C.muted, borderStyle: 'dashed', opacity: 0.6 }} />
-    <View style={{ height: 2, width: `${Math.max(0, Math.min(1, pct)) * 100}%`, backgroundColor: C.accent }} />
-  </View>
-);
+// Value that glides to its target with the prototype's motion
+function useGlide(target: number) {
+  const v = useRef(new Animated.Value(target)).current;
+  useEffect(() => { Animated.timing(v, { toValue: target, duration: DURATION, easing: EASE, useNativeDriver: false }).start(); }, [target]);
+  return v;
+}
 
+export const Bar = ({ pct, style }: { pct: number; style?: ViewStyle }) => {
+  const w = useGlide(Math.max(0, Math.min(1, pct)));
+  return (
+    <View style={[{ height: 2, marginTop: 10 }, style]}>
+      <View style={{ position: 'absolute', left: 0, right: 0, top: 0.5, borderTopWidth: 1, borderColor: C.muted, borderStyle: 'dashed', opacity: 0.6 }} />
+      <Animated.View style={{ height: 2, width: w.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }), backgroundColor: C.accent }} />
+    </View>
+  );
+};
+
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 export const Ring = ({ size, value, stroke = 2, children }: { size: number; value: number; stroke?: number; children?: React.ReactNode }) => {
-  const r = (size - stroke) / 2; const c = 2 * Math.PI * r; const v = Math.max(0, Math.min(100, value));
+  const r = (size - stroke) / 2; const c = 2 * Math.PI * r;
+  const v = useGlide(Math.max(0, Math.min(100, value)));
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <Svg width={size} height={size} style={{ position: 'absolute' }}>
         <Circle cx={size / 2} cy={size / 2} r={r} stroke={C.track} strokeWidth={stroke} fill={C.bg} />
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke={C.accent} strokeWidth={stroke} fill="none" strokeDasharray={`${(c * v) / 100} ${c}`} rotation={-90} originX={size / 2} originY={size / 2} />
+        <AnimatedCircle cx={size / 2} cy={size / 2} r={r} stroke={C.accent} strokeWidth={stroke} fill="none" strokeDasharray={`${c} ${c}`}
+          strokeDashoffset={v.interpolate({ inputRange: [0, 100], outputRange: [c, 0] })} rotation={-90} originX={size / 2} originY={size / 2} />
       </Svg>
       {children}
     </View>
@@ -175,20 +189,35 @@ export function Sheet({ visible, onClose, children }: { visible: boolean; onClos
   );
 }
 
-// ---------- day change: content slides in from the side you moved toward ----------
+// ---------- day change: values crossfade in place (positions and heights glide via smart()) ----------
 export function DaySwap({ day, children }: { day: string; children: React.ReactNode }) {
-  const x = useRef(new Animated.Value(0)).current; const op = useRef(new Animated.Value(1)).current;
+  const op = useRef(new Animated.Value(1)).current;
   const prev = useRef(day);
   useEffect(() => {
     if (prev.current === day) return;
-    const dir = day > prev.current ? 1 : -1; prev.current = day;
-    x.setValue(36 * dir); op.setValue(0);
-    Animated.parallel([
-      Animated.timing(x, { toValue: 0, duration: 380, easing: Easing.bezier(0.32, 0.72, 0, 1), useNativeDriver: true }),
-      Animated.timing(op, { toValue: 1, duration: 260, useNativeDriver: true }),
-    ]).start();
+    prev.current = day;
+    op.setValue(0.25);
+    Animated.timing(op, { toValue: 1, duration: DURATION, easing: EASE, useNativeDriver: true }).start();
   }, [day]);
-  return <Animated.View style={{ opacity: op, transform: [{ translateX: x }] }}>{children}</Animated.View>;
+  return <Animated.View style={{ opacity: op }}>{children}</Animated.View>;
+}
+
+// ---------- collapsible section header ----------
+export function Collapser({ label, right, open, onToggle }: { label: string; right?: string; open: boolean; onToggle: () => void }) {
+  const r = useRef(new Animated.Value(open ? 1 : 0)).current;
+  useEffect(() => { Animated.timing(r, { toValue: open ? 1 : 0, duration: DURATION, easing: EASE, useNativeDriver: true }).start(); }, [open]);
+  return (
+    <View style={{ paddingTop: S.sectionGap }}>
+      <View style={{ height: 1, backgroundColor: C.line, marginHorizontal: -S.pad }} />
+      <Pressable onPress={onToggle} hitSlop={6} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 12, paddingBottom: 4 }}>
+        <Tx s="label">{label}</Tx>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          {right ? <Tx s="label">{right}</Tx> : null}
+          <Animated.View style={{ transform: [{ rotate: r.interpolate({ inputRange: [0, 1], outputRange: ['-90deg', '0deg'] }) }] }}><Chevron dir="down" /></Animated.View>
+        </View>
+      </Pressable>
+    </View>
+  );
 }
 
 // ---------- swipe left to delete ----------
@@ -278,5 +307,23 @@ export function Star({ on, size = 22 }: { on: boolean; size?: number }) {
     <Svg width={size} height={size} viewBox="0 0 24 24">
       <Path d="M12 3.2l2.6 5.6 6.1.7-4.5 4.2 1.2 6.1L12 16.8l-5.4 3 1.2-6.1-4.5-4.2 6.1-.7z" fill={on ? C.ink : 'none'} stroke={C.ink} strokeWidth={1.2} strokeLinejoin="round" />
     </Svg>
+  );
+}
+
+// ---------- ⋯ more button ----------
+export function More({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable hitSlop={10} onPress={onPress} style={{ width: 28, height: 32, alignItems: 'center', justifyContent: 'center' }}>
+      <Svg width={20} height={4} viewBox="0 0 20 4">{[2, 10, 18].map((x) => <Circle key={x} cx={x} cy={2} r={1.6} fill={C.ink} />)}</Svg>
+    </Pressable>
+  );
+}
+
+// ---------- (i) info button ----------
+export function Info({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable hitSlop={10} onPress={onPress} style={{ width: 16, height: 16, borderRadius: 8, borderWidth: 1, borderColor: C.muted, alignItems: 'center', justifyContent: 'center' }}>
+      <Tx s="caption" style={{ fontSize: 10, lineHeight: 12, letterSpacing: 0, textTransform: 'none', fontFamily: F.serif }}>i</Tx>
+    </Pressable>
   );
 }

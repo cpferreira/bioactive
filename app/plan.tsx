@@ -1,12 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { View, Pressable, LayoutAnimation } from 'react-native';
+import { View, Pressable } from 'react-native';
+import { smart } from '../src/motion';
 import { router } from 'expo-router';
 import { useApp, relLabel, fmtDate } from '../src/store';
 import { gaps, fmtGap, foodsFor, Gap } from '../src/engine';
 import { planBasis } from '../src/basis';
 import { DayStrip } from './log';
 import { getFood, microNum, PRODUCT_IDS } from '../src/data/foods';
-import { Screen, Title, Section, Tx, Chevron, Bar, PlusCheck, Row, DaySwap } from '../src/ui';
+import { Screen, Title, Section, Tx, Chevron, Bar, PlusCheck, Row, DaySwap, Info } from '../src/ui';
+import { useSheets } from '../src/sheets';
 import { S } from '../src/theme';
 import { C } from '../src/theme';
 
@@ -23,7 +25,7 @@ function GapRow({ g, last }: { g: Gap; last: boolean }) {
   const foods = open ? foodsFor(g) : [];
   return (
     <View style={{ borderBottomWidth: last ? 0 : 1, borderColor: C.line }}>
-      <Pressable onPress={() => { LayoutAnimation.configureNext(LayoutAnimation.create(300, 'easeInEaseOut', 'opacity')); setOpen(!open); }} style={{ paddingVertical: 16 }}>
+      <Pressable onPress={() => { smart(); setOpen(!open); }} style={{ paddingVertical: 16 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <View style={{ flex: 1 }}><Tx s="row">{g.label}</Tx><Tx s="caption" style={{ marginTop: 4, textTransform: 'none' }}>{sub}</Tx></View>
           <View style={{ alignItems: 'flex-end', marginRight: 12 }}><Tx s="smallValue">{go}</Tx><Tx s="caption" style={{ marginTop: 2 }}>to go</Tx></View>
@@ -58,8 +60,13 @@ export default function Plan() {
       <View style={{ height: 1, backgroundColor: C.line, marginHorizontal: -S.pad, marginTop: 24 }} />
       <DayStrip />
       <DaySwap day={day}>
-      <Section label="Gaps" right="To go" />
-      <Tx s="desc" style={{ paddingTop: 4 }}>{basis.label}</Tx>
+      <View style={{ paddingTop: S.sectionGap }}>
+        <View style={{ height: 1, backgroundColor: C.line, marginHorizontal: -S.pad }} />
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 12, paddingBottom: 4 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Tx s="label">Gaps</Tx><Info onPress={() => useSheets.getState().show('gapsInfo')} /></View>
+          <Tx s="label">To go</Tx>
+        </View>
+      </View>
       {gs.length ? gs.map((g, i) => <GapRow key={g.key} g={g} last={i === gs.length - 1} />) : <Tx s="desc" style={{ paddingTop: 16 }}>No gaps. Everything is at target.</Tx>}
 
       <Section label="Foods to eat" right="Add to list" />

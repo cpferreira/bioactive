@@ -5,6 +5,8 @@ import Svg, { Line, Path } from 'react-native-svg';
 import { useApp, relLabel, fmtDate, addDays } from '../src/store';
 import { totals, recommendations, comma, fmtMicro, microPct, fmtOz, WATER_GOAL_OZ, emptyDay, dayTargets } from '../src/engine';
 import { HOME_MICROS, MICROS, PILLARS, PILLAR_SHORT, getFood, Pillar } from '../src/data/foods';
+import { goToDay, smart } from '../src/motion';
+import { useSheets } from '../src/sheets';
 import { Screen, Section, Tx, Ring, Bar, Chevron, Row, DaySwap } from '../src/ui';
 import { C, S } from '../src/theme';
 
@@ -18,14 +20,16 @@ export function DayHeader() {
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 4 }}>
       <View style={{ width: 36 }} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
-        <Pressable hitSlop={14} onPress={() => useApp.getState().setDay(addDays(day, -1))}><Chevron dir="left" color={C.muted} size={9} /></Pressable>
-        <DaySwap day={day}>
-          <View style={{ alignItems: 'center', width: 216 }}>
-            <Tx s="title" fit>{label}</Tx>
-            <Tx s="label" style={{ marginTop: 2 }}>{fmtDate(day)}</Tx>
-          </View>
-        </DaySwap>
-        <Pressable hitSlop={14} onPress={() => useApp.getState().setDay(addDays(day, 1))}><Chevron dir="right" color={C.muted} size={9} /></Pressable>
+        <Pressable hitSlop={14} onPress={() => goToDay(addDays(day, -1))}><Chevron dir="left" color={C.muted} size={9} /></Pressable>
+        <Pressable onPress={() => useSheets.getState().show('calendar')}>
+          <DaySwap day={day}>
+            <View style={{ alignItems: 'center', width: 216 }}>
+              <Tx s="title" fit>{label}</Tx>
+              <Tx s="label" style={{ marginTop: 2 }}>{fmtDate(day)}</Tx>
+            </View>
+          </DaySwap>
+        </Pressable>
+        <Pressable hitSlop={14} onPress={() => goToDay(addDays(day, 1))}><Chevron dir="right" color={C.muted} size={9} /></Pressable>
       </View>
       <Pressable onPress={() => router.navigate('/profile')} style={{ width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: C.accent, alignItems: 'center', justifyContent: 'center' }}><Tx s="caption" style={{ color: C.ink }}>CF</Tx></Pressable>
     </View>
@@ -66,14 +70,16 @@ export default function Home() {
         </Pressable>
       </View>
 
-      <Section label="Macronutrients" right={mode === 'Consumed' ? 'Consumed ⇄' : 'Remaining ⇄'} onRight={() => setMode(mode === 'Consumed' ? 'Remaining' : 'Consumed')} />
+      <Section label="Macronutrients" right={mode === 'Consumed' ? 'Consumed ⇄' : 'Remaining ⇄'} onRight={() => { smart(); setMode(mode === 'Consumed' ? 'Remaining' : 'Consumed'); }} />
       <View style={{ flexDirection: 'row', marginTop: 16, borderWidth: 1, borderColor: C.line }}>
         {macros.map(([lab, have, tgt], i) => {
           const rem = tgt - have; const show = mode === 'Consumed' ? have : Math.abs(rem);
           return (
             <View key={lab} style={{ flex: 1, paddingVertical: 14, paddingHorizontal: 8, borderLeftWidth: i ? 1 : 0, borderColor: C.line }}>
-              <Tx s="smallValue">{comma(show)}</Tx>
-              <Tx s="caption" style={{ marginTop: 2 }}>{mode === 'Consumed' ? `/ ${comma(tgt)}` : rem >= 0 ? 'left' : 'over'}</Tx>
+              <DaySwap day={mode}>
+                <Tx s="smallValue">{comma(show)}</Tx>
+                <Tx s="caption" style={{ marginTop: 2 }}>{mode === 'Consumed' ? `/ ${comma(tgt)}` : rem >= 0 ? 'left' : 'over'}</Tx>
+              </DaySwap>
               <Bar pct={have / tgt} style={{ marginTop: 8 }} />
               <Tx s="caption" style={{ marginTop: 8 }}>{lab}</Tx>
             </View>
@@ -117,7 +123,6 @@ export default function Home() {
           </View>
           <View style={{ height: 2, backgroundColor: C.track, marginTop: 6 }}><View style={{ height: 2, width: `${Math.min(100, (log.waterOz / WATER_GOAL_OZ) * 100)}%`, backgroundColor: C.accent }} /></View>
         </View>
-        {prefs.reminders && relLabel(day) === 'Today' ? <Tx s="desc" style={{ paddingTop: 16 }}>Reminder on · pre-log tomorrow’s meals by 8 PM</Tx> : null}
         <View style={{ alignItems: 'flex-end', paddingTop: 16 }}><Tx s="label" style={{ color: C.ink }}>Open logbook →</Tx></View>
       </Pressable>
 

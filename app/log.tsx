@@ -1,32 +1,52 @@
-import React, { useMemo } from 'react';
-import { View, Pressable } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { View, Pressable, Animated } from 'react-native';
 import { router } from 'expo-router';
-import { useApp, addDays, fmtDate } from '../src/store';
+import { useApp, addDays, fmtDate, todayKey } from '../src/store';
+import { goToDay, smart, DURATION, EASE } from '../src/motion';
 import { totals, MEALS, comma, fmtOz, WATER_GOAL_OZ, emptyDay } from '../src/engine';
 import { getFood } from '../src/data/foods';
+import { unitsFor, fmtAmount } from '../src/units';
 import { useSheets } from '../src/sheets';
-import { Screen, Section, Tx, Chevron, Bar, DaySwap, SwipeRow } from '../src/ui';
+import { Screen, Section, Tx, Chevron, Bar, DaySwap, SwipeRow, Collapser } from '../src/ui';
 import { C, S } from '../src/theme';
 
+// Three-day pages (yesterday · today · tomorrow, then the next three…). Picking a day on the
+// same page glides the square to it; arrows step one day and turn the page when needed.
 export function DayStrip() {
   const day = useApp((s) => s.day);
-  const days = [addDays(day, -1), day, addDays(day, 1)];
+  const anchor = addDays(todayKey(), -1);
+  const diff = Math.round((Date.parse(day) - Date.parse(anchor)) / 864e5);
+  const start = addDays(anchor, Math.floor(diff / 3) * 3);
+  const days = [start, addDays(start, 1), addDays(start, 2)];
+  const idx = days.indexOf(day);
+  const [w, setW] = useState(0);
+  const x = useRef(new Animated.Value(idx)).current;
+  const pageRef = useRef(start);
+  useEffect(() => {
+    if (pageRef.current !== start) { pageRef.current = start; x.setValue(idx); return; } // new page: square jumps with the page
+    Animated.timing(x, { toValue: idx, duration: DURATION, easing: EASE, useNativeDriver: true }).start();
+  }, [idx, start]);
+  const slot = w / 3;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 16 }}>
-      <Pressable hitSlop={12} onPress={() => useApp.getState().setDay(addDays(day, -1))} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Chevron dir="left" /></Pressable>
-      {days.map((k) => (
-        <Pressable key={k} onPress={() => useApp.getState().setDay(k)} style={{ width: 64, height: 69, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: k === day ? C.ink : 'transparent' }}>
-          <Tx s="caption" style={{ color: k === day ? C.ink : C.muted }}>{fmtDate(k, { weekday: 'short' })}</Tx>
-          <Tx s="rowValue" style={{ color: k === day ? C.ink : C.muted }}>{fmtDate(k, { day: 'numeric' })}</Tx>
-        </Pressable>
-      ))}
-      <Pressable hitSlop={12} onPress={() => useApp.getState().setDay(addDays(day, 1))} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Chevron dir="right" /></Pressable>
+    <View style={{ flexDirection: 'row', alignItems: 'center', paddingTop: 16 }}>
+      <Pressable hitSlop={12} onPress={() => goToDay(addDays(day, -1))} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Chevron dir="left" /></Pressable>
+      <View style={{ flex: 1, flexDirection: 'row' }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+        {w ? <Animated.View pointerEvents="none" style={{ position: 'absolute', top: 0, left: (slot - 64) / 2, width: 64, height: 69, borderWidth: 1, borderColor: C.ink, transform: [{ translateX: Animated.multiply(x, slot) }] }} /> : null}
+        {days.map((k) => (
+          <Pressable key={k} onPress={() => (k === day ? useSheets.getState().show('calendar') : goToDay(k))} style={{ flex: 1, height: 69, alignItems: 'center', justifyContent: 'center' }}>
+            <Tx s="caption" style={{ color: k === day ? C.ink : C.muted }}>{fmtDate(k, { weekday: 'short' })}</Tx>
+            <Tx s="rowValue" style={{ color: k === day ? C.ink : C.muted }}>{fmtDate(k, { day: 'numeric' })}</Tx>
+          </Pressable>
+        ))}
+      </View>
+      <Pressable hitSlop={12} onPress={() => goToDay(addDays(day, 1))} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Chevron dir="right" /></Pressable>
     </View>
   );
 }
 
 export default function Log() {
   const day = useApp((s) => s.day);
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const log = useApp((s) => s.days[day]) ?? emptyDay();
   const prefs = useApp((s) => s.prefs);
   const t = useMemo(() => totals(log), [log]);
@@ -38,15 +58,18 @@ export default function Log() {
       <DayStrip />
       <DaySwap day={day}>
       {MEALS.map((meal) => {
+        const open = !collapsed[meal];
         const es = log.entries.filter((e) => e.meal === meal).sort((a, b) => (/\d/.test(a.time) ? a.time : '99') .localeCompare(/\d/.test(b.time) ? b.time : '99'));
         return (
           <View key={meal}>
-            <Section label={meal} right={`${comma(t.meals[meal])} kcal`} />
+            <Collapser label={meal} right={`${comma(t.meals[meal])} kcal`} open={open} onToggle={() => { smart(); setCollapsed({ ...collapsed, [meal]: open }); }} />
+            {open ? (<>
             {es.map((e) => {
               const f = getFood(e.foodId); if (!f) return null;
-              const qty = [e.servings !== 1 ? `${e.servings}×` : '', e.prep ?? ''].filter(Boolean).join(' · ');
+              const u = unitsFor(f).find((x) => x.key === e.unit);
+              const qty = [u && e.amount != null ? (u.key === 'serving' ? (e.amount !== 1 ? `${fmtAmount(e.amount)} servings` : '') : `${fmtAmount(e.amount)} ${u.label}`) : e.servings !== 1 ? `${fmtAmount(Math.round(e.servings * 100) / 100)}×` : '', e.prep ?? ''].filter(Boolean).join(' · ');
               return (
-                <SwipeRow key={e.id} onDelete={() => useApp.getState().removeEntry(e.id, day)} onPress={() => router.push(`/food/${f.id}`)}>
+                <SwipeRow key={e.id} onDelete={() => useApp.getState().removeEntry(e.id, day)} onPress={() => useSheets.getState().show('food', { foodId: f.id, day, entryId: e.id })}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 14, gap: 14 }}>
                     <Tx s="caption" style={{ width: 44 }}>{e.time}</Tx>
                     <View style={{ flex: 1 }}>
@@ -62,6 +85,7 @@ export default function Log() {
             <Pressable onPress={() => { useApp.getState().setMeal(meal); useApp.getState().setLogDay(day); router.push('/search'); }} style={{ paddingVertical: 14 }}>
               <Tx s="label" style={{ color: C.ink }}>+ Add to {meal.toLowerCase()}</Tx>
             </Pressable>
+            </>) : null}
           </View>
         );
       })}

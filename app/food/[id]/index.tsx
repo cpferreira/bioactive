@@ -3,7 +3,7 @@ import { View, Pressable } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { getFood, PILLARS, PILLAR_NAME, microNum, MICROS } from '../../../src/data/foods';
 import { microPct } from '../../../src/engine';
-import { Screen, Section, Tx, Chevron, Bar, Row, Star } from '../../../src/ui';
+import { Screen, Section, Tx, Chevron, Bar, Star, More } from '../../../src/ui';
 import { useSheets } from '../../../src/sheets';
 import { AddToggle } from '../../search';
 import { useApp } from '../../../src/store';
@@ -39,6 +39,7 @@ export default function FoodPage() {
   return (
     <Screen back right={
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+        <More onPress={() => useSheets.getState().show('foodMenu', { foodId: f.id })} />
         <Pressable hitSlop={10} onPress={() => useApp.getState().toggleFavorite(f.id)}><Star on={!!fav} /></Pressable>
         <AddToggle foodId={f.id} dayK={dayK} />
       </View>
@@ -46,7 +47,7 @@ export default function FoodPage() {
       <View style={{ paddingTop: 4 }}><Tx s="title">{f.title}</Tx></View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 16 }}>
         <Tx s="label">{f.brand}</Tx>
-        <View style={{ borderWidth: 1, borderColor: C.ink, paddingHorizontal: 10, paddingVertical: 6, flexDirection: 'row', gap: 8, alignItems: 'center' }}><Tx s="label" style={{ color: C.ink }}>{f.serving}</Tx><Chevron dir="down" color={C.ink} /></View>
+        <Pressable onPress={() => useSheets.getState().show('food', { foodId: f.id, day: dayK })} style={{ borderWidth: 1, borderColor: C.ink, paddingHorizontal: 10, paddingVertical: 6, flexDirection: 'row', gap: 8, alignItems: 'center' }}><Tx s="label" style={{ color: C.ink }}>{f.serving}</Tx><Chevron dir="down" color={C.ink} /></Pressable>
       </View>
       {f.source ? <Tx s="desc" style={{ marginTop: 16 }}>{f.source}</Tx> : null}
 
@@ -94,19 +95,6 @@ export default function FoodPage() {
       {key.map((k, j) => <MicroRow key={k.n} name={k.n} amount={f.micros[k.i] + (f.microsEstimated?.[k.i] ? ' · est.' : '')} pct={k.p} divider={j < 2} />)}
       <Pressable onPress={() => router.push(`/food/${f.id}/micros`)} style={{ alignItems: 'flex-end', paddingTop: 16 }}><Tx s="label" style={{ color: C.ink }}>View all →</Tx></Pressable>
 
-      <Section label="Food data" />
-      {f.origin === 'custom' ? (
-        <>
-          <Row title="Edit" caption={f.copiedFrom ? `Your copy of ${getFood(f.copiedFrom)?.title ?? 'a food'}` : 'Your custom food'} chevron onPress={() => router.push({ pathname: '/food/new', params: { edit: f.id } })} />
-          {f.copiedFrom ? <Row title="Report an issue with the original" caption="So it gets fixed for everyone" chevron onPress={() => useSheets.getState().show('report', { foodId: f.copiedFrom })} /> : null}
-          <Row title="Delete custom food" onPress={() => { useApp.getState().deleteCustomFood(f.id); router.back(); }} divider={false} />
-        </>
-      ) : (
-        <>
-          <Row title="Edit a copy" caption="Fix outdated or wrong data in your own version" chevron onPress={() => router.push({ pathname: '/food/new', params: { from: f.id } })} />
-          <Row title="Report an issue" caption="Tell us what’s wrong with this food’s data" chevron onPress={() => useSheets.getState().show('report', { foodId: f.id })} divider={false} />
-        </>
-      )}
     </Screen>
   );
 }

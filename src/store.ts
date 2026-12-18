@@ -15,7 +15,7 @@ export const relLabel = (key: string) => { const t = todayKey(); if (key === t) 
 export const fmtDate = (key: string, opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', opts); };
 
 export type Prefs = { recs: boolean; reminders: boolean; metric: boolean; watch: boolean; syncActivity: boolean; exerciseKcal: boolean };
-export type LogOpts = { servings: number; prep?: string; meal: Meal };
+export type LogOpts = { servings: number; amount?: number; unit?: string; prep?: string; meal: Meal };
 
 type State = {
   days: Record<string, DayLog>;
@@ -43,6 +43,7 @@ type State = {
   setSynced: (k: string, acts: Activity[], steps?: number) => void;
   isAdded: (foodId: string, dayK?: string) => boolean;
   removeEntry: (entryId: string, dayK?: string) => void;
+  updateEntry: (entryId: string, patch: Partial<Entry>, dayK?: string) => void;
   removeActivity: (id: string, dayK?: string) => void;
   addWater: (oz: number, dayK?: string) => void;
   addActivity: (a: Omit<Activity, 'id' | 'time' | 'source'>, dayK?: string) => void;
@@ -80,13 +81,14 @@ export const useApp = create<State>()(
       },
       addFood: (foodId, o, k) => {
         const key = k ?? get().day; const d = { ...(get().days[key] ?? emptyDay()) };
-        const e: Entry = { id: uid(), foodId, meal: o.meal, time: key === todayKey() ? nowTime() : 'Planned', servings: o.servings, prep: o.prep, isNew: true };
+        const e: Entry = { id: uid(), foodId, meal: o.meal, time: key === todayKey() ? nowTime() : 'Planned', servings: o.servings, amount: o.amount, unit: o.unit, prep: o.prep, isNew: true };
         d.entries = [...d.entries, e];
         set({ days: { ...get().days, [key]: d }, pendingLog: get().pendingLog || get().logDay !== null, mealSel: o.meal });
       },
       setLogDay: (k) => set({ logDay: k }),
       setSplit: (sp) => set({ split: sp, targets: { ...get().targets, ...gramsFrom(get().targets.kcal, sp) } }),
       setSynced: (k, acts, steps) => { const d = { ...(get().days[k] ?? emptyDay()) }; d.activities = [...d.activities.filter((a) => a.source !== 'watch'), ...acts]; if (steps != null) d.steps = steps; set({ days: { ...get().days, [k]: d } }); },
+      updateEntry: (id, patch, k) => { const key = k ?? get().day; const d = { ...(get().days[key] ?? emptyDay()) }; d.entries = d.entries.map((e) => (e.id === id ? { ...e, ...patch } : e)); set({ days: { ...get().days, [key]: d } }); },
       removeEntry: (id, k) => { const key = k ?? get().day; const d = { ...(get().days[key] ?? emptyDay()) }; d.entries = d.entries.filter((e) => e.id !== id); set({ days: { ...get().days, [key]: d } }); },
       removeActivity: (id, k) => { const key = k ?? get().day; const d = { ...(get().days[key] ?? emptyDay()) }; d.activities = d.activities.filter((a) => a.id !== id); set({ days: { ...get().days, [key]: d } }); },
       addWater: (oz, k) => { const key = k ?? get().day; const d = { ...(get().days[key] ?? emptyDay()) }; d.waterOz += oz; set({ days: { ...get().days, [key]: d }, logPulse: get().logPulse + 1 }); },

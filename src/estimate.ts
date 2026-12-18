@@ -69,11 +69,11 @@ export function estimateAmount(f: Food, compound: string, level: Level): Estimat
   if (info?.amount && info.source === 'USDA') {
     return {
       amount: info.amount, confidence: 'Measured', parts: [], basis: 'measured', ...measuredNumber(info.amount),
-      method: `Summed from USDA FoodData Central lab values for ${info.from?.length ? info.from.join(', ').toLowerCase() : 'this food'}, scaled to the grams in one serving. USDA values are averages, so this exact product can differ somewhat.`,
+      method: `USDA lab measurements for ${info.from?.length ? info.from.join(', ').toLowerCase() : 'this food'}, scaled to one serving. They’re averages across samples, so a specific product can differ a little.`,
     };
   }
   if (compound === 'Dietary fiber' && f.fiber > 0) {
-    return { amount: `${f.fiber} g`, confidence: 'Measured', parts: [], basis: 'measured', lo: f.fiber, hi: f.fiber, unit: 'g', method: `From the food’s nutrition data (${f.source || 'label'}), per serving.` };
+    return { amount: `${f.fiber} g`, confidence: 'Measured', parts: [], basis: 'measured', lo: f.fiber, hi: f.fiber, unit: 'g', method: `From this food’s nutrition facts (${f.source || 'label'}).` };
   }
   const table = CONCENTRATIONS[compound];
   if (table) {
@@ -90,14 +90,14 @@ export function estimateAmount(f: Food, compound: string, level: Level): Estimat
       const label = notes.size === 1 ? `${[...notes][0]} ` : '';
       return {
         amount: `${label}${range(lo, hi, unit)}`, confidence: 'Estimated', parts, lo, hi, unit, note: notes.size === 1 ? [...notes][0] : undefined, basis: 'ingredients',
-        method: `Estimated from the typical range of ${table.basis} in ${parts.length > 1 ? 'each ingredient' : 'this food'}, scaled to the grams in one serving. The range is wide because real amounts vary with variety, ripeness, growing conditions, storage and cooking.`,
+        method: `Calculated from published amounts of ${table.basis} in ${parts.length > 1 ? 'each ingredient' : 'this food'}, scaled to one serving. Not measured in this product; variety, ripeness, storage and cooking can move it anywhere in the range.`,
       };
     }
     // Data-backed nutrients (carotenoids, omega-3s, choline): the table covers the meaningful sources
-    if (!table.bands) return { amount: `0 ${unit}`, confidence: 'None', parts: [], lo: 0, hi: 0, unit, basis: 'none', method: `None of this food’s ingredients are a meaningful source of ${compound.toLowerCase()}.` };
+    if (!table.bands) return { amount: `0 ${unit}`, confidence: 'None', parts: [], lo: 0, hi: 0, unit, basis: 'none', method: `None of this food’s ingredients contain a meaningful amount.` };
   }
   if (level === 'None') {
-    return { amount: `0 ${unit}`, confidence: 'None', parts: [], lo: 0, hi: 0, unit, basis: 'none', method: `None of this food’s ingredients are a known source of ${compound.toLowerCase()}.` };
+    return { amount: `0 ${unit}`, confidence: 'None', parts: [], lo: 0, hi: 0, unit, basis: 'none', method: `None of this food’s ingredients contain it.` };
   }
   if (table) {
     if (table.bands && level in table.bands) {
@@ -106,17 +106,17 @@ export function estimateAmount(f: Food, compound: string, level: Level): Estimat
       if (compound === 'Prebiotic fiber' && f.fiber >= 0) { // can't exceed the food's total fiber
         const lo2 = Math.min((bl * g) / 100, f.fiber), hi2 = Math.min((bh * g) / 100, f.fiber);
         if (hi2 <= 0) return { amount: '0 g', confidence: 'None', parts: [], lo: 0, hi: 0, unit, basis: 'none', method: 'This food has no fiber, so it has no prebiotic fiber.' };
-        return { amount: range(lo2, hi2, unit), confidence: 'Estimated', parts: [], lo: lo2, hi: hi2, unit, basis: 'level', method: `No published values matched this food’s ingredients, so this is the range typical of foods with a ${level.toLowerCase()} level of prebiotic fiber, capped at the food’s total fiber (${f.fiber} g). Treat it as a rough guide.` };
+        return { amount: range(lo2, hi2, unit), confidence: 'Estimated', parts: [], lo: lo2, hi: hi2, unit, basis: 'level', method: `There are no published amounts for this food, so this is the usual range for foods with a ${level.toLowerCase()} level, capped at its total fiber (${f.fiber} g). A rough guide only.` };
       }
       return {
         amount: range((bl * g) / 100, (bh * g) / 100, unit), confidence: 'Estimated', parts: [], lo: (bl * g) / 100, hi: (bh * g) / 100, unit, basis: 'level',
-        method: `No published values matched this food’s ingredients, so this is the range typical of foods with a ${level.toLowerCase()} level of ${table.basis} (${range(bl, bh, unit)} per 100 g), scaled to the ${Math.round(g)} g serving. Treat it as a rough guide.`,
+        method: `There are no published amounts for this food, so this is the usual range for foods with a ${level.toLowerCase()} level (${range(bl, bh, unit)} per 100 g), scaled to the ${Math.round(g)} g serving. A rough guide only.`,
       };
     }
   }
   return {
     amount: 'Not quantified', confidence: 'Unknown', parts: [], basis: 'unknown',
-    method: `There isn’t reliable food-composition data for ${compound.toLowerCase()} yet, so only a level is shown, based on the food’s ingredients and how it’s made.`,
+    method: `Food-composition databases don’t measure ${compound.toLowerCase()} yet, so there’s no amount. The level reflects the food’s ingredients and how it’s made.`,
   };
 }
 

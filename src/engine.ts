@@ -3,7 +3,7 @@ import { FOODS, getFood, MICROS, MICRO_DV, MICRO_DEC, MICRO_UNIT, PILLARS, Pilla
 
 export type Meal = 'Breakfast' | 'Lunch' | 'Snack' | 'Dinner';
 export const MEALS: Meal[] = ['Breakfast', 'Lunch', 'Snack', 'Dinner'];
-export type Entry = { id: string; foodId: string; meal: Meal; time: string; servings: number; prep?: string; isNew?: boolean };
+export type Entry = { id: string; foodId: string; meal: Meal; time: string; servings: number; amount?: number; unit?: string; prep?: string; isNew?: boolean };
 export type Activity = { id: string; type: string; minutes: number; intensity?: string; kcal?: number; source: 'watch' | 'manual'; time: string };
 export type DayLog = { entries: Entry[]; waterOz: number; activities: Activity[]; steps?: number };
 export type Targets = { kcal: number; protein: number; carbs: number; fat: number; fiber: number };
@@ -120,7 +120,8 @@ export function recommendations(day: DayLog, t: Totals, metric: boolean): Rec[] 
   const low = PILLARS.slice().sort((a, b) => t.scores[a] - t.scores[b])[0];
   const best = PRODUCT_IDS.map((id) => getFood(id)!).sort((a, b) => b.pts[low] - a.pts[low])[0];
   const comp = (best.compounds[low] || []).find((c) => c[1] !== 'None');
-  recs.push({ title: `Boost ${pillarLabel(low)}`, body: `${best.title} adds ${comp ? comp[0].toLowerCase() : 'support'}, which this score is built on.`, target: best.id });
+  const what = comp ? `${comp[1] === 'High' ? 'rich in' : 'a good source of'} ${comp[0].toLowerCase()}` : 'a good fit';
+  recs.push({ title: `Boost ${pillarLabel(low)}`, body: `${best.title.split(',')[0]} is ${what}. One serving adds about ${best.pts[low]} points to ${pillarLabel(low)}.`, target: best.id });
   return recs;
 }
 

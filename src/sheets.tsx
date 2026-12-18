@@ -2,17 +2,19 @@ import React, { useState } from 'react';
 import { View, Pressable, ScrollView, TextInput } from 'react-native';
 import { create } from 'zustand';
 import { router } from 'expo-router';
-import { useApp, todayKey, relLabel, fmtDate } from './store';
+import { useApp, todayKey, relLabel, fmtDate, dayKey } from './store';
+import { goToDay, smart } from './motion';
 import { Sheet, SheetTop, Tx, Chevron, Button, Chips, Stepper, Wheel } from './ui';
 import { C, F } from './theme';
 import { MEALS, Meal, TARGET_RANGE, comma, gramsFrom, Split } from './engine';
 import { getFood } from './data/foods';
+import { unitsFor, servingGrams, round, fmtAmount, Unit } from './units';
 
-type SheetName = 'quick' | 'water' | 'activity' | 'kcal' | 'split' | 'fiber' | 'food' | 'report' | null;
-type Opts = { day?: string; foodId?: string };
-export const useSheets = create<{ open: SheetName; day: string; foodId?: string; show: (s: SheetName, o?: Opts) => void }>((set) => ({
+type SheetName = 'quick' | 'water' | 'activity' | 'kcal' | 'split' | 'fiber' | 'food' | 'report' | 'calendar' | 'foodMenu' | 'gapsInfo' | null;
+type Opts = { day?: string; foodId?: string; entryId?: string };
+export const useSheets = create<{ open: SheetName; day: string; foodId?: string; entryId?: string; show: (s: SheetName, o?: Opts) => void }>((set) => ({
   open: null, day: todayKey(),
-  show: (s, o) => set((st) => ({ open: s, day: o?.day ?? (s ? st.day : st.day), foodId: o?.foodId ?? st.foodId })),
+  show: (s, o) => set((st) => ({ open: s, day: o?.day ?? st.day, foodId: o?.foodId ?? st.foodId, entryId: s ? o?.entryId : st.entryId })),
 }));
 const close = () => useSheets.getState().show(null);
 const dayName = (k: string) => relLabel(k) || fmtDate(k);
@@ -46,24 +48,47 @@ const PREPS: Record<string, string[]> = {
   blueberries: ['Fresh', 'Frozen'], avocado: ['Fresh'], 'brown-rice': ['Cooked'],
 };
 function LogFood() {
-  const { foodId, day } = useSheets(); const f = getFood(foodId!)!;
-  const [n, setN] = useState(1); const [meal, setMeal] = useState<Meal>(useApp.getState().mealSel);
-  const preps = PREPS[f.id] ?? []; const [prep, setPrep] = useState(preps[0]);
-  const fmtN = (v: number) => (v % 1 === 0 ? String(v) : v.toFixed(2).replace(/0$/, ''));
+  const { foodId, day, entryId } = useSheets(); const f = getFood(foodId!)!;
+  const entry = useApp.getState().days[day]?.entries.find((e) => e.id === entryId);
+  const units = unitsFor(f); const sg = servingGrams(f);
+  const startUnit = units.find((u) => u.key === entry?.unit) ?? units[0];
+  const [unit, setUnit] = useState<Unit>(startUnit);
+  const [text, setText] = useState(fmtAmount(entry ? entry.amount ?? round((entry.servings * sg) / startUnit.grams, startUnit) : 1));
+  const [meal, setMeal] = useState<Meal>(entry?.meal ?? useApp.getState().mealSel);
+  const preps = PREPS[f.id] ?? []; const [prep, setPrep] = useState(entry?.prep ?? preps[0]);
+  const amount = Number(text) || 0;
+  const grams = amount * unit.grams; const n = grams / sg; // servings
+  const switchUnit = (u: Unit) => { setUnit(u); setText(fmtAmount(round(grams / u.grams, u))); };
+  const step = (d: number) => setText(fmtAmount(Math.max(0, round(amount + d * unit.step, unit))));
+  const save = () => {
+    if (!(amount > 0)) return;
+    const patch = { servings: n, amount, unit: unit.key, prep: preps.length > 1 ? prep : undefined, meal };
+    if (entry) useApp.getState().updateEntry(entry.id, patch, day);
+    else useApp.getState().addFood(f.id, patch, day);
+    close();
+  };
+  const btn = { width: 48, height: 56, borderWidth: 1, borderColor: C.line, alignItems: 'center' as const, justifyContent: 'center' as const };
   return (
     <ScrollView keyboardShouldPersistTaps="handled">
-      <SheetTop label={`Add to ${dayName(day)}`} closeLabel="Cancel" onClose={close} />
+      <SheetTop label={entry ? `Edit · ${dayName(day)}` : `Add to ${dayName(day)}`} closeLabel="Cancel" onClose={close} />
       <Tx s="value" numberOfLines={2}>{f.title}</Tx>
       <Tx s="label" style={{ marginTop: 6 }}>1 serving · {f.serving}</Tx>
-      <Tx s="row" style={{ marginTop: 20, marginBottom: 12 }}>Servings</Tx>
-      <Stepper label={fmtN(n)} onMinus={() => setN(Math.max(0.25, +(n - 0.25).toFixed(2)))} onPlus={() => setN(+(n + 0.25).toFixed(2))} />
-      <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-        {[0.5, 1, 1.5, 2].map((v) => (
-          <Pressable key={v} onPress={() => setN(v)} style={{ flex: 1, borderWidth: 1, borderColor: n === v ? C.ink : C.line, paddingVertical: 10, alignItems: 'center' }}>
-            <Tx s="caption" style={{ color: n === v ? C.ink : C.muted }}>{v === 0.5 ? '½' : v === 1.5 ? '1½' : v}</Tx>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 20 }}>
+        <Pressable onPress={() => step(-1)} style={btn}><Tx s="smallValue">−</Tx></Pressable>
+        <View style={{ flex: 1, height: 56, borderWidth: 1, borderColor: C.ink, justifyContent: 'center', paddingHorizontal: 14 }}>
+          <TextInput value={text} onChangeText={(t) => setText(t.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" selectTextOnFocus
+            style={{ color: C.ink, fontFamily: F.serif, fontSize: 28, textAlign: 'center', padding: 0 }} />
+        </View>
+        <Pressable onPress={() => step(1)} style={btn}><Tx s="smallValue">+</Tx></Pressable>
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8, paddingTop: 12 }}>
+        {units.map((u) => (
+          <Pressable key={u.key} onPress={() => switchUnit(u)} style={{ borderWidth: 1, borderColor: u.key === unit.key ? C.ink : C.line, paddingHorizontal: 14, paddingVertical: 9 }}>
+            <Tx s="caption" style={{ color: u.key === unit.key ? C.ink : C.muted }}>{u.label}</Tx>
           </Pressable>
         ))}
-      </View>
+      </ScrollView>
+      <Tx s="caption" style={{ marginTop: 10 }}>{unit.key === 'g' ? `${fmtAmount(Math.round(n * 100) / 100)} servings` : `= ${Math.round(grams)} g · ${fmtAmount(Math.round(n * 100) / 100)} serving${Math.abs(n - 1) < 0.005 ? '' : 's'}`}</Tx>
       {preps.length > 1 ? (<><Tx s="row" style={{ marginTop: 20 }}>Preparation</Tx><Chips items={preps} value={prep} onChange={setPrep} /></>) : null}
       <Tx s="row" style={{ marginTop: 20 }}>Meal</Tx>
       <Chips items={MEALS} value={meal} onChange={setMeal} />
@@ -74,7 +99,13 @@ function LogFood() {
           </View>
         ))}
       </View>
-      <Button label="Add to logbook" onPress={() => { useApp.getState().addFood(f.id, { servings: n, prep: preps.length > 1 ? prep : undefined, meal }, day); close(); }} />
+      <Button label={entry ? 'Save' : 'Add to logbook'} style={{ opacity: amount > 0 ? 1 : 0.35 }} onPress={save} />
+      {entry ? (
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 20 }}>
+          <Pressable onPress={() => { useApp.getState().removeEntry(entry.id, day); close(); }}><Tx s="label" style={{ color: C.accent }}>Remove</Tx></Pressable>
+          <Pressable onPress={() => { close(); setTimeout(() => router.push(`/food/${f.id}`), 10); }}><Tx s="label" style={{ color: C.ink }}>Food details →</Tx></Pressable>
+        </View>
+      ) : null}
     </ScrollView>
   );
 }
@@ -256,8 +287,101 @@ function Report() {
   );
 }
 
+// ---------- month calendar ----------
+const WD = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+function Calendar() {
+  const sel = useApp((s) => s.day); const days = useApp((s) => s.days);
+  const [y0, m0] = sel.split('-').map(Number);
+  const [ym, setYm] = useState({ y: y0, m: m0 - 1 });
+  const first = new Date(ym.y, ym.m, 1); const n = new Date(ym.y, ym.m + 1, 0).getDate();
+  const cells: (string | null)[] = [...Array(first.getDay()).fill(null), ...Array.from({ length: n }, (_, i) => dayKey(new Date(ym.y, ym.m, i + 1)))];
+  while (cells.length % 7) cells.push(null);
+  const today = todayKey();
+  const move = (d: number) => { smart(250); setYm(({ y, m }) => { const t = new Date(y, m + d, 1); return { y: t.getFullYear(), m: t.getMonth() }; }); };
+  return (
+    <>
+      <SheetTop label="Go to day" onClose={close} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Pressable hitSlop={12} onPress={() => move(-1)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Chevron dir="left" /></Pressable>
+        <Tx s="value">{first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</Tx>
+        <Pressable hitSlop={12} onPress={() => move(1)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Chevron dir="right" /></Pressable>
+      </View>
+      <View style={{ flexDirection: 'row', marginTop: 12 }}>
+        {WD.map((d, i) => <View key={i} style={{ flex: 1, alignItems: 'center' }}><Tx s="caption">{d}</Tx></View>)}
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 }}>
+        {cells.map((k, i) => {
+          const logged = !!(k && days[k]?.entries.length); const on = k === sel;
+          return (
+            <View key={i} style={{ width: `${100 / 7}%`, aspectRatio: 1, padding: 3 }}>
+              {k ? (
+                <Pressable onPress={() => { close(); setTimeout(() => goToDay(k), 60); }} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: on ? C.ink : 'transparent' }}>
+                  <Tx s="row" style={{ color: on || k === today ? C.ink : C.muted, fontFamily: k === today ? F.sans : F.sansLight }}>{Number(k.slice(8))}</Tx>
+                  <View style={{ width: 4, height: 4, borderRadius: 2, marginTop: 3, backgroundColor: logged ? C.accent : 'transparent' }} />
+                </Pressable>
+              ) : null}
+            </View>
+          );
+        })}
+      </View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 16 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: C.accent }} /><Tx s="caption">Food logged</Tx></View>
+        <Pressable onPress={() => { close(); setTimeout(() => goToDay(today), 60); }}><Tx s="label" style={{ color: C.ink }}>Today →</Tx></Pressable>
+      </View>
+    </>
+  );
+}
+
+// ---------- food page menu ----------
+function FoodMenu() {
+  const foodId = useSheets((s) => s.foodId); const f = getFood(foodId!);
+  if (!f) return null;
+  const go = (fn: () => void) => { close(); setTimeout(fn, 260); };
+  const rows: [string, string, () => void][] = f.origin === 'custom' ? [
+    ['Edit', f.copiedFrom ? `Your copy of ${getFood(f.copiedFrom)?.title ?? 'a food'}` : 'Your custom food', () => go(() => router.push({ pathname: '/food/new', params: { edit: f.id } }))],
+    ...(f.copiedFrom ? [['Report an issue with the original', 'So it gets fixed for everyone', () => go(() => useSheets.getState().show('report', { foodId: f.copiedFrom }))] as [string, string, () => void]] : []),
+    ['Delete custom food', 'Removes it from your foods', () => { close(); useApp.getState().deleteCustomFood(f.id); router.back(); }],
+  ] : [
+    ['Edit a copy', 'Fix outdated or wrong data in your own version', () => go(() => router.push({ pathname: '/food/new', params: { from: f.id } }))],
+    ['Report an issue', 'Tell us what’s wrong with this food’s data', () => go(() => useSheets.getState().show('report', { foodId: f.id }))],
+  ];
+  return (
+    <>
+      <SheetTop label={f.title.split(',')[0]} onClose={close} />
+      {rows.map(([t, cap, fn], i) => (
+        <Pressable key={t} onPress={fn} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 16, borderBottomWidth: i < rows.length - 1 ? 1 : 0, borderColor: C.line }}>
+          <View style={{ flex: 1 }}><Tx s="row" style={{ color: t.startsWith('Delete') ? C.accent : C.ink }}>{t}</Tx><Tx s="desc">{cap}</Tx></View>
+          <Chevron />
+        </Pressable>
+      ))}
+    </>
+  );
+}
+
+// ---------- how Plan's gaps are calibrated ----------
+function GapsInfo() {
+  const P = ({ t }: { t: string }) => <Tx s="desc" style={{ marginTop: 10 }}>{t}</Tx>;
+  return (
+    <ScrollView>
+      <SheetTop label="How gaps work" onClose={close} />
+      <Tx s="value">What your gaps are based on</Tx>
+      <P t="Gaps are the nutrients and health scores furthest from their targets. Plan picks the most useful day to measure them against:" />
+      <Tx s="row" style={{ marginTop: 16 }}>A future day you’ve planned</Tx>
+      <P t="Once a day has at least 40% of your calorie goal logged, its gaps come from those planned meals." />
+      <Tx s="row" style={{ marginTop: 16 }}>Today</Tx>
+      <P t="After you’ve logged 40% of your calorie goal, gaps reflect what you’ve eaten so far. Before that, they use your recent average, so the morning doesn’t show every nutrient as missing." />
+      <Tx s="row" style={{ marginTop: 16 }}>Your recent average</Tx>
+      <P t="The average of the last 7 days with food logged. Used for today early on and for future days you haven’t planned yet." />
+      <Tx s="row" style={{ marginTop: 16 }}>A past day</Tx>
+      <P t="Exactly what you logged that day." />
+      <Tx s="row" style={{ marginTop: 16 }}>Targets</Tx>
+      <P t="Micronutrients use the FDA daily values for adults, fiber uses your fiber target, and health scores aim for 100. Foods are suggested by how much of the gap one serving covers." />
+    </ScrollView>
+  );
+}
+
 export function Sheets() {
   const open = useSheets((s) => s.open);
-  const body = open === 'quick' ? <QuickLog /> : open === 'water' ? <Water /> : open === 'activity' ? <ActivitySheet /> : open === 'kcal' ? <Calories /> : open === 'split' ? <MacroSplit /> : open === 'fiber' ? <Fiber /> : open === 'food' ? <LogFood key={useSheets.getState().foodId} /> : open === 'report' ? <Report key={useSheets.getState().foodId} /> : null;
+  const body = open === 'quick' ? <QuickLog /> : open === 'water' ? <Water /> : open === 'activity' ? <ActivitySheet /> : open === 'kcal' ? <Calories /> : open === 'split' ? <MacroSplit /> : open === 'fiber' ? <Fiber /> : open === 'food' ? <LogFood key={`${useSheets.getState().foodId}-${useSheets.getState().entryId ?? ''}`} /> : open === 'report' ? <Report key={useSheets.getState().foodId} /> : open === 'calendar' ? <Calendar /> : open === 'foodMenu' ? <FoodMenu /> : open === 'gapsInfo' ? <GapsInfo /> : null;
   return <Sheet visible={open !== null} onClose={() => { if (open === 'quick') useApp.getState().finishLogging(); close(); }}>{body}</Sheet>;
 }
