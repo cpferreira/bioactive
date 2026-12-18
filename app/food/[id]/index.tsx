@@ -41,10 +41,13 @@ export default function FoodPage() {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
         <More onPress={() => useSheets.getState().show('foodMenu', { foodId: f.id })} />
         <Pressable hitSlop={10} onPress={() => useApp.getState().toggleFavorite(f.id)}><Star on={!!fav} /></Pressable>
-        <AddToggle foodId={f.id} dayK={dayK} />
       </View>
     }>
-      <View style={{ paddingTop: 4 }}><Tx s="title">{f.title}</Tx></View>
+      {/* the log button sits beside the name, large enough to find at a glance */}
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 16, paddingTop: 4 }}>
+        <Tx s="title" style={{ flex: 1 }}>{f.title}</Tx>
+        <View style={{ paddingTop: 6 }}><AddToggle foodId={f.id} dayK={dayK} size={52} /></View>
+      </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 16 }}>
         <Tx s="label">{f.brand}</Tx>
         <Pressable onPress={() => useSheets.getState().show('food', { foodId: f.id, day: dayK })} style={{ borderWidth: 1, borderColor: C.ink, paddingHorizontal: 10, paddingVertical: 6, flexDirection: 'row', gap: 8, alignItems: 'center' }}><Tx s="label" style={{ color: C.ink }}>{f.serving}</Tx><Chevron dir="down" color={C.ink} /></Pressable>

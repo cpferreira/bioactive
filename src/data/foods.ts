@@ -79,7 +79,20 @@ const cp = (s: string): Record<Pillar, [string, Level][]> => {
 };
 const CARAMEL = 'Some types contain 4-MEI, a byproduct linked to cancer in animal studies. Amounts in food are usually low, and regulators set different limits.';
 
-export const FOODS: Food[] = [
+// Move a built-in food to a standard serving: calories, macros and every micronutrient scale
+// by the new weight; compound amounts already follow the serving weight.
+function rescale(f: Food, grams: number, label: string): Food {
+  const old = Number((f.serving.match(/(\d+(?:\.\d+)?)\s*g\b/) ?? [])[1]); if (!old) return f;
+  const k = grams / old;
+  const micro = (v: string) => { const mm = v.match(/^([\d.,]+)\s*(µg|mg|g)$/); if (!mm) return v; const n = Number(mm[1].replace(/,/g, '')) * k; return `${n < 1 ? Math.round(n * 100) / 100 : n < 10 ? Math.round(n * 10) / 10 : Math.round(n)} ${mm[2]}`; };
+  return { ...f, serving: label, servingGrams: grams, log: `${f.log.split(' · ')[0]} · ${label}`,
+    kcal: Math.round(f.kcal * k), protein: Math.round(f.protein * k), carbs: Math.round(f.carbs * k), fat: Math.round(f.fat * k), fiber: Math.round(f.fiber * k), micros: f.micros.map(micro) };
+}
+const STANDARD: Record<string, [number, string]> = {
+  'greek-yogurt': [170, '1 container (170 g)'], blueberries: [148, '1 cup (148 g)'], walnuts: [28, '1 oz (28 g)'],
+};
+
+export const FOODS: Food[] = ([
   {
     id: 'kefir', title: 'Plain Whole Milk Kefir', log: 'Plain whole milk kefir', brand: 'Lifeway', serving: '1 cup (240 ml)', source: 'Barcode matched · USDA Branded Foods',
     kcal: 156, protein: 9, carbs: 12, fat: 8, fiber: 0,
@@ -214,7 +227,7 @@ export const FOODS: Food[] = [
     ok: ['Atlantic salmon', 'Soy sauce', 'Ginger', 'Garlic'],
     compounds: cp('Gut=Polyphenols|Low;Prebiotic fiber|None;Live cultures|None / Heart=Omega-3 fats|High;Polyphenols|None;Soluble fiber & plant sterols|None / Inflammation=Omega-3 fats|High;Astaxanthin|Moderate;Polyphenols|None / Brain=Omega-3 fats|High;Choline|Moderate;Caffeine & L-theanine|None / Repair=Glutathione precursors|Moderate;Spermidine|None;Sulforaphane|None / Eyes=Astaxanthin|Moderate;Lutein & zeaxanthin|None;Beta-carotene|None'),
   },
-];
+] as Food[]).map((f) => (STANDARD[f.id] ? rescale(f, ...STANDARD[f.id]) : f));
 
 export const PRODUCT_IDS = ['baby-spinach', 'avocado', 'broccoli', 'green-lentils', 'coconut-water', 'sunflower-seeds'];
 export const RECENT_IDS = ['kefir', 'greek-yogurt', 'blueberries', 'walnuts', 'salmon-bowl'];

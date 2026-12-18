@@ -14,7 +14,7 @@ import { C, F, S } from '../src/theme';
 import { ScrollView } from 'react-native';
 
 // + opens the amount / preparation sheet for that day; once added it shows a check (tap again to undo)
-export function AddToggle({ foodId, dayK, onBeforeAdd }: { foodId: string; dayK?: string; onBeforeAdd?: () => Promise<void> }) {
+export function AddToggle({ foodId, dayK, onBeforeAdd, size = 32 }: { foodId: string; dayK?: string; onBeforeAdd?: () => Promise<void>; size?: number }) {
   const day = useApp((s) => dayK ?? s.day);
   const entry = useApp((s) => (s.days[day]?.entries ?? []).find((e) => e.foodId === foodId && e.isNew));
   return (
@@ -23,7 +23,7 @@ export function AddToggle({ foodId, dayK, onBeforeAdd }: { foodId: string; dayK?
       if (onBeforeAdd) await onBeforeAdd();
       useSheets.getState().show('food', { foodId, day });
     }}>
-      <PlusCheck checked={!!entry} size={32} />
+      <PlusCheck checked={!!entry} size={size} />
     </Pressable>
   );
 }
