@@ -5,6 +5,7 @@ import { REF, LINKS, TIER } from '../src/scoring';
 import { PILLARS } from '../src/data/foods';
 import { pillarLabel } from '../src/engine';
 import { C } from '../src/theme';
+import { DISCLAIMER } from '../src/legal';
 
 const P = ({ children }: { children: string }) => <Tx s="body" style={{ paddingTop: 16 }}>{children}</Tx>;
 const Link = ({ label, url }: { label: string; url: string }) => (
@@ -21,7 +22,7 @@ export default function Methods() {
       <P>Each amount is compared with a daily reference amount, listed below with its source. Following the FDA’s rule for nutrition labels, a serving with 20% or more of the daily amount is High, 10–19% is Moderate, 2–9% is Low, and less is None. Caffeine and live cultures use the per-serving amounts set by EFSA and Health Canada instead.</P>
       <Section label="Health scores" />
       <P>Each area’s score is the share of its daily targets you reached, weighted by how strong the evidence is for each compound in that area (Strong 25, Moderate 15, Early 6). Once you reach a compound’s daily amount, more of it doesn’t add points. A food’s points are what one serving adds to an empty day.</P>
-      <P>These are estimates for general wellness, not a diagnosis or medical advice.</P>
+      <P>{DISCLAIMER}</P>
       <Section label="Daily reference amounts" />
       {Object.entries(REF).map(([name, r]) => (
         <View key={name} style={{ paddingTop: 16 }}>

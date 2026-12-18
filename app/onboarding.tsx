@@ -5,6 +5,7 @@ import { useApp, Profile } from '../src/store';
 import { comma } from '../src/engine';
 import { Screen, Title, Section, Tx, Button, Chips } from '../src/ui';
 import { C, F } from '../src/theme';
+import { DISCLAIMER } from '../src/legal';
 
 // Activity multipliers (FAO/WHO/UNU physical activity levels) applied to resting energy from the Mifflin–St Jeor equation
 const ACTIVITY: [string, number, string][] = [
@@ -95,6 +96,12 @@ export default function Onboarding() {
         </>
       ) : <Tx s="desc" style={{ marginTop: 20 }}>Fill in sex, age, height and weight to see suggested targets.</Tx>}
       <Pressable onPress={() => finish(false)} style={{ paddingVertical: 20, alignItems: 'center' }}><Tx s="label">{edit ? 'Save without changing targets' : 'Skip for now'}</Tx></Pressable>
+      {!edit ? (
+        <>
+          <Tx s="desc">{DISCLAIMER}</Tx>
+          <Pressable onPress={() => router.push('/privacy')} style={{ paddingVertical: 16, paddingBottom: 32 }}><Tx s="label" style={{ color: C.ink }}>Privacy policy →</Tx></Pressable>
+        </>
+      ) : null}
     </Screen>
   );
 }

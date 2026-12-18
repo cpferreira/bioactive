@@ -17,12 +17,14 @@ const haversine = (a: number, b: number, c: number, d: number) => {
 
 // Nearby food stores from OpenStreetMap (Overpass API, no key). Public servers are often busy,
 // so try several mirrors with a timeout each.
-const MIRRORS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+// Only the main OpenStreetMap-run server and a long-standing community mirror; your location is rounded to about 1 km before it's sent.
+const MIRRORS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 async function fetchTimeout(url: string, init: RequestInit, ms: number) {
   const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
   try { return await fetch(url, { ...init, signal: c.signal }); } finally { clearTimeout(t); }
 }
-async function nearby(lat: number, lon: number): Promise<Store[]> {
+async function nearby(lat0: number, lon0: number): Promise<Store[]> {
+  const lat = Math.round(lat0 * 100) / 100, lon = Math.round(lon0 * 100) / 100; // ~1 km precision is enough for a 4 km search
   const sel = `[shop~"^(supermarket|greengrocer|health_food|grocery|convenience)$"]`;
   const q = `[out:json][timeout:15];(node(around:4000,${lat},${lon})${sel};way(around:4000,${lat},${lon})${sel};);out center 80;`;
   let j: any = null;
@@ -37,7 +39,7 @@ async function nearby(lat: number, lon: number): Promise<Store[]> {
   return (j.elements || []).filter((e: any) => e.tags?.name && e.tags.shop !== 'convenience').map((e: any) => {
     const la = e.lat ?? e.center?.lat; const lo = e.lon ?? e.center?.lon; const t = e.tags;
     const kind = t.shop === 'health_food' || t.organic === 'only' ? 'Health food' : ASIAN.test(t.name) || /asian|chinese|korean|japanese/i.test(t.cuisine || '') ? 'Asian grocery' : 'Grocery';
-    return { id: e.id, name: t.name, kind, lat: la, lon: lo, dist: haversine(lat, lon, la, lo) } as Store;
+    return { id: e.id, name: t.name, kind, lat: la, lon: lo, dist: haversine(lat0, lon0, la, lo) } as Store;
   }).sort((a: Store, b: Store) => a.dist - b.dist);
 }
 async function position() {

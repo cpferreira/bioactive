@@ -8,6 +8,7 @@ import { Screen, Title, Section, Row, Switch, Tx } from '../src/ui';
 import { C } from '../src/theme';
 import { healthAvailable, connectHealth } from '../src/health';
 import { useAuth } from '../src/sync';
+import { DISCLAIMER } from '../src/legal';
 
 export default function Profile() {
   const targets = useApp((s) => s.targets); const split = useApp((s) => s.split); const prefs = useApp((s) => s.prefs); const devices = useApp((s) => s.devices);
@@ -57,7 +58,9 @@ export default function Profile() {
 
       <Section label="About" />
       <Row title="Glossary" chevron onPress={() => router.push('/glossary')} />
-      <Row title="How scores work" chevron onPress={() => router.push('/methods')} divider={false} />
+      <Row title="How scores work" chevron onPress={() => router.push('/methods')} />
+      <Row title="Privacy policy" chevron onPress={() => router.push('/privacy')} divider={false} />
+      <Tx s="desc" style={{ paddingTop: 8, paddingBottom: 24 }}>{DISCLAIMER}</Tx>
     </Screen>
   );
 }
