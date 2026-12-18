@@ -77,7 +77,7 @@ export default function FoodPage() {
           <Pressable onPress={() => { useAnalysis.setState((st) => { const n = { ...st.status }; delete n[f.id]; return { status: n }; }); analyzeFood(f.id); }} style={{ paddingTop: 12 }}><Tx s="label" style={{ color: C.ink }}>Try again →</Tx></Pressable>
         </View>
       ) : <Tx s="desc" style={{ paddingTop: 16 }}>Health scores aren’t estimated for this food yet. Its nutrients still count toward your day.</Tx>}
-      {f.analyzedAt && estimated ? <Tx s="desc" style={{ paddingTop: 16 }}>Estimated from its ingredients. Compound amounts come from USDA where measured; the rest are estimated levels.</Tx> : null}
+      {estimated ? <Pressable onPress={() => router.push(`/food/${f.id}/compounds`)} style={{ alignItems: 'flex-end', paddingTop: 16 }}><Tx s="label" style={{ color: C.ink }}>All compounds →</Tx></Pressable> : null}
 
       {f.components?.length ? (
         <>

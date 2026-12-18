@@ -9,6 +9,10 @@
 // 4. Not quantified: no amount data exists for this compound class.
 import { Food, Level } from './data/foods';
 import { CONCENTRATIONS, BUNDLED_COMPONENTS, Conc } from './data/concentrations';
+import { lookup, DbHit } from './compounddb';
+
+// Compound classes with measured food data (Phenol-Explorer, USDA Flavonoid Database)
+export const DB_COMPOUNDS = ['Polyphenols', 'Anthocyanins', 'Flavanols', 'Isoflavones'];
 import { getCompound } from './data/compounds';
 
 export type Confidence = 'Measured' | 'Estimated' | 'None' | 'Unknown';
@@ -20,6 +24,8 @@ export type Estimate = {
   method: string;           // one-paragraph explanation for Data confidence
   parts: string[];          // per-ingredient working, e.g. "Blueberries · 80–250 mg per 100 g × 190 g"
   lo?: number; hi?: number; unit?: string; note?: string; // numeric range, when there is one
+  mean?: number;            // best single value (mean of lab measurements), when known
+  sources?: string[];       // databases the numbers came from
   basis: Basis;
 };
 
@@ -74,6 +80,32 @@ export function estimateAmount(f: Food, compound: string, level: Level): Estimat
   }
   if (compound === 'Dietary fiber' && f.fiber > 0) {
     return { amount: `${f.fiber} g`, confidence: 'Measured', parts: [], basis: 'measured', lo: f.fiber, hi: f.fiber, unit: 'g', method: `From this food’s nutrition facts (${f.source || 'label'}).` };
+  }
+  // Measured databases first, ingredient by ingredient; the hand-built table only fills gaps
+  if (DB_COMPOUNDS.includes(compound)) {
+    const comps = componentsOf(f); const table0 = CONCENTRATIONS[compound];
+    let lo = 0, hi = 0, mean = 0, dbN = 0, est = 0, samples = 0; const parts: string[] = []; const srcs = new Set<string>();
+    for (const c of comps) {
+      const h: DbHit | null = lookup(compound, c.name);
+      if (h) {
+        const k = (c.grams / 100) * h.factor;
+        lo += h.min * k; hi += h.max * k; mean += h.mean * k; dbN++; samples += h.n ?? 0; srcs.add(h.source);
+        if (h.mean > 0) parts.push(`${c.name} · ${fmtNum(h.mean * h.factor, unit)} ${unit} per 100 g${h.factor !== 1 ? ' (cooked)' : ''} × ${Math.round(c.grams)} g · ${h.source}: ${h.food}`);
+        continue;
+      }
+      const e = table0 ? match(table0.entries, c.name) : undefined;
+      if (e) { lo += (e.range[0] * c.grams) / 100; hi += (e.range[1] * c.grams) / 100; mean += ((e.range[0] + e.range[1]) / 2 * c.grams) / 100; est++; parts.push(`${c.name} · ${range(e.range[0], e.range[1], unit)} per 100 g × ${Math.round(c.grams)} g · typical range`); }
+    }
+    if (dbN || est) {
+      if (mean <= 0) return { amount: `0 ${unit}`, confidence: 'None', parts: [], lo: 0, hi: 0, mean: 0, unit, basis: 'none', sources: [...srcs], method: `Not detected in lab measurements of this food’s ingredients (${[...srcs].join(', ')}).` };
+      const measured = !est;
+      return {
+        amount: `${withCommas(fmtNum(mean, unit))} ${unit}`, confidence: measured ? 'Measured' : 'Estimated', parts, lo, hi, mean, unit, basis: 'ingredients', sources: [...srcs],
+        method: measured
+          ? `Average of lab measurements in ${[...srcs].join(' and ')}${samples ? ` (${samples.toLocaleString('en-US')} samples)` : ''}, scaled to one serving. Published values for this kind of food range from ${range(lo, hi, unit)}; variety, ripeness, storage and cooking decide where yours falls.`
+          : `Partly from lab measurements (${[...srcs].join(', ') || 'none'}) and partly from typical ranges for ingredients those databases don’t cover. Range ${range(lo, hi, unit)}.`,
+      };
+    }
   }
   const table = CONCENTRATIONS[compound];
   if (table) {

@@ -17,6 +17,8 @@ import { estimateAmount, dayEstimate, Estimate } from './estimate';
 export const HIGH: Record<string, { amount: number; unit: string; label: string }> = {
   Polyphenols: { amount: 500, unit: 'mg', label: '500 mg' },
   Anthocyanins: { amount: 100, unit: 'mg', label: '100 mg' },
+  Flavanols: { amount: 200, unit: 'mg', label: '200 mg' }, // EFSA: 200 mg cocoa flavanols a day support blood-vessel function
+  Isoflavones: { amount: 25, unit: 'mg', label: '25 mg' },
   'Prebiotic fiber': { amount: 3, unit: 'g', label: '3 g' },
   'Live cultures': { amount: 1e9, unit: 'CFU', label: '1 billion CFU' },
   Sulforaphane: { amount: 30, unit: 'mg', label: '30 mg of glucoraphanin' },
@@ -37,9 +39,9 @@ const LEVEL_FRAC: Record<Level, number> = { High: 1, Moderate: 0.6, Low: 0.25, N
 // Points a food earns per pillar at a "High" amount of each compound
 export const RULES: Record<Pillar, [string, number][]> = {
   Gut: [['Live cultures', 30], ['Prebiotic fiber', 15], ['Dietary fiber', 15], ['Polyphenols', 8], ['Postbiotics', 6], ['Fermentation compounds', 6]],
-  Heart: [['Omega-3 fats', 20], ['Soluble fiber & plant sterols', 15], ['Dietary fiber', 10], ['Polyphenols', 10], ['Anthocyanins', 8], ['Fermentation peptides', 4]],
+  Heart: [['Omega-3 fats', 20], ['Soluble fiber & plant sterols', 15], ['Flavanols', 12], ['Dietary fiber', 10], ['Polyphenols', 10], ['Anthocyanins', 8], ['Isoflavones', 5], ['Fermentation peptides', 4]],
   Inflammation: [['Omega-3 fats', 25], ['Polyphenols', 15], ['Anthocyanins', 15], ['Sulforaphane', 12], ['Astaxanthin', 10], ['Beta-carotene', 6]],
-  Brain: [['Omega-3 fats', 25], ['Choline', 15], ['Anthocyanins', 10], ['Caffeine & L-theanine', 8], ['Polyphenols', 8]],
+  Brain: [['Omega-3 fats', 25], ['Choline', 15], ['Anthocyanins', 10], ['Flavanols', 8], ['Caffeine & L-theanine', 8], ['Polyphenols', 8]],
   Repair: [['Sulforaphane', 15], ['Spermidine', 12], ['Glutathione precursors', 10], ['Polyphenols', 10], ['Lycopene', 10], ['Beta-carotene', 6]],
   Eyes: [['Lutein & zeaxanthin', 25], ['Beta-carotene', 15], ['Astaxanthin', 12], ['Omega-3 fats', 10], ['Lycopene', 6]],
 };
@@ -55,7 +57,7 @@ export function fractionOf(compound: string, e: Estimate): number | null {
     const g = Math.sqrt(Math.max(1, e.lo) * Math.max(1, e.hi));
     return Math.max(0, Math.min(1, (Math.log10(g) - 6) / 3));
   }
-  let mid = (e.lo + e.hi) / 2;
+  let mid = e.mean ?? (e.lo + e.hi) / 2;
   if (compound === 'Omega-3 fats' && e.note === 'ALA') mid = mid * (250 / 1600); // ALA counts against its own, higher bar
   const unitScale = e.unit === h.unit ? 1 : e.unit === 'g' && h.unit === 'mg' ? 1000 : e.unit === 'mg' && h.unit === 'g' ? 0.001 : e.unit === 'mg' && h.unit === 'µg' ? 1000 : e.unit === 'µg' && h.unit === 'mg' ? 0.001 : 1;
   return Math.min(1, (mid * unitScale) / h.amount);

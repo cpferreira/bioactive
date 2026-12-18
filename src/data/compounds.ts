@@ -2,6 +2,8 @@
 export type Compound = { name: string; what: string; strength: 'Strong' | 'Moderate' | 'Mixed' | 'Early'; study: string; reference: string; unit: string };
 
 export const COMPOUNDS: Compound[] = [
+  { name: 'Flavanols', what: 'Catechins and their chains (proanthocyanidins) in cocoa, tea, apples, berries and grapes. They help blood vessels relax.', strength: 'Moderate', study: 'Human trials', reference: '200 mg / day (cocoa flavanols)', unit: 'mg' },
+  { name: 'Isoflavones', what: 'Plant compounds in soy foods like tofu, edamame and soy milk that act weakly like estrogen.', strength: 'Moderate', study: 'Human trials', reference: 'None yet', unit: 'mg' },
   { name: 'Lycopene', what: 'The red carotenoid in tomatoes, watermelon and pink grapefruit. Cooking with a little fat makes it easier to absorb.', strength: 'Moderate', study: 'Observational', reference: 'None yet', unit: 'µg' },
   { name: 'Dietary fiber', what: 'Plant carbohydrates you can’t digest. They slow digestion, feed gut bacteria and help lower LDL cholesterol.', strength: 'Strong', study: 'Human trials', reference: '25–38 g / day', unit: 'g' },
   { name: 'Live cultures', what: 'Live bacteria added during fermentation. Some survive digestion and interact with your gut bacteria for a short time.', strength: 'Moderate', study: 'Human trials', reference: '≥1 billion CFU / serving', unit: 'billion CFU' },
