@@ -30,7 +30,7 @@ function nutrientMap(list: any[]): Record<string, number> {
 
 // Household measures USDA lists for basic foods (SR Legacy, Foundation, survey foods),
 // e.g. "1 large" = 50 g for an egg. Branded foods use their label serving instead.
-const FRAC: Record<string, string> = { '0.25': '1/4', '0.33': '1/3', '0.5': '1/2', '0.67': '2/3', '0.75': '3/4' };
+const FRAC: Record<string, string> = { '0.25': '1/4', '0.33': '1/3', '0.50': '1/2', '0.67': '2/3', '0.75': '3/4', '1.50': '1 1/2' };
 const amt = (a: number) => FRAC[a.toFixed(2)] ?? String(Math.round(a * 100) / 100);
 export function portionsOf(d: any): { label: string; grams: number; amount: number }[] {
   const out: { label: string; grams: number; amount: number }[] = [];
@@ -48,7 +48,8 @@ export function portionsOf(d: any): { label: string; grams: number; amount: numb
     }
     if (!label || /^[\d./ ]+$/.test(label)) continue;
     // drop size notes in parentheses ("medium (3\" dia)" → "medium") and tidy spacing
-    label = label.replace(/\s*\([^)]*\)/g, '').replace(/\bNLEA serving\b/i, 'serving').replace(/\s+/g, ' ').replace(/\s+,/g, ',').trim();
+    // and notes after a comma ("breast, bone and skin removed" → "breast")
+    label = label.replace(/\s*\([^)]*\)/g, '').replace(/,.*$/, '').replace(/^0\.5\b/, '1/2').replace(/^0\.25\b/, '1/4').replace(/\bNLEA serving\b/i, 'serving').replace(/\s+/g, ' ').replace(/\s+,/g, ',').trim();
     if (!/^[\d½¼¾]/.test(label)) label = `1 ${label}`;
     if (!out.some((o) => o.label === label)) out.push({ label, grams: g, amount: Number(p.amount) || 1 });
   }
@@ -108,6 +109,12 @@ export async function searchFoods(q: string, types = 'Foundation,SR Legacy,Brand
     const r = await fetch(`${FDC}/foods/search?api_key=${KEY}&pageSize=15&dataType=${encodeURIComponent(types)}&query=${encodeURIComponent(q)}`);
     if (!r.ok) throw new Error(`USDA ${r.status}`);
     j = await r.json();
+    // search results carry no household measures for basic foods; fetch them in one batch
+    const ids = (j.foods || []).filter((d: any) => d.dataType !== 'Branded').map((d: any) => d.fdcId);
+    if (ids.length) try {
+      const b = await fetch(`${FDC}/foods?api_key=${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fdcIds: ids, format: 'full' }) });
+      if (b.ok) { const full: any[] = await b.json(); const by = new Map(full.map((f) => [f.fdcId, f.foodPortions])); for (const d of j.foods) if (by.get(d.fdcId)) d.foodPortions = by.get(d.fdcId); }
+    } catch {}
   }
   return (j.foods || []).map((d: any) => {
     const n = nutrientMap(d.foodNutrients); const s = servingInfo(d);

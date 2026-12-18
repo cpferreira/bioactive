@@ -34,7 +34,17 @@ Deno.serve(async (req) => {
     if (b.action === 'search' && b.q && b.q.trim().length >= 2) {
       const types = b.types || 'Foundation,SR Legacy,Branded';
       const q = b.q.trim().toLowerCase();
-      return json(await cached(`search:${types}:${q}`, 7, () => usda(`${FDC}/foods/search?api_key=${KEY}&pageSize=15&dataType=${encodeURIComponent(types)}&query=${encodeURIComponent(q)}`)));
+      // Search results have no household measures for basic foods ("1 large" egg), so their
+      // portions are fetched in one batch call and attached before caching.
+      return json(await cached(`search2:${types}:${q}`, 7, async () => {
+        const j: any = await usda(`${FDC}/foods/search?api_key=${KEY}&pageSize=15&dataType=${encodeURIComponent(types)}&query=${encodeURIComponent(q)}`);
+        const ids = (j.foods || []).filter((d: any) => d.dataType !== 'Branded').map((d: any) => d.fdcId);
+        if (ids.length) try {
+          const r = await fetch(`${FDC}/foods?api_key=${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fdcIds: ids, format: 'full' }) });
+          if (r.ok) { const full: any[] = await r.json(); const by = new Map(full.map((f) => [f.fdcId, f.foodPortions])); for (const d of j.foods) if (by.get(d.fdcId)) d.foodPortions = by.get(d.fdcId); }
+        } catch { /* list falls back to 100 g */ }
+        return j;
+      }));
     }
     if (b.action === 'detail' && b.fdcId) return json(await cached(`detail:${b.fdcId}`, 30, () => usda(`${FDC}/food/${Number(b.fdcId)}?api_key=${KEY}`)));
     if (b.action === 'barcode' && b.upc && /^\d{6,14}$/.test(b.upc)) {
