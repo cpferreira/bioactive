@@ -26,7 +26,7 @@ export default function CompoundPage() {
           <Tx s="rowValue" style={{ paddingTop: 12 }}>{info?.amount ?? (info?.source === 'AI' ? 'Not measured' : lvl === 'None' ? `0 ${c?.unit ?? 'mg'}` : `[X–Y] ${c?.unit ?? 'mg'}`)}</Tx>
           {info?.from?.length ? <Tx s="desc" style={{ marginTop: 6 }}>From {info.from.join(', ')}</Tx> : null}
           <Section label="Data confidence" />
-          <Tx s="desc" style={{ paddingTop: 12 }}>{info?.source === 'USDA' ? 'Summed from USDA FoodData Central values for this food’s ingredients, scaled to one serving. Not measured in this exact product.' : info?.source === 'AI' ? 'USDA doesn’t measure this compound. The level is an AI estimate from the food’s ingredients and typical published values.' : 'Estimated from published values for similar foods, not measured in this product.'}</Tx>
+          <Tx s="desc" style={{ paddingTop: 12 }}>{info?.source === 'USDA' ? 'Summed from USDA FoodData Central values for this food’s ingredients, scaled to one serving. Not measured in this exact product.' : info?.source === 'AI' ? 'USDA doesn’t measure this compound. The level is estimated from the food’s ingredients and typical published values.' : 'Estimated from published values for similar foods, not measured in this product.'}</Tx>
         </>
       ) : null}
       <Section label="Reference amount" />

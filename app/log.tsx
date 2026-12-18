@@ -51,7 +51,7 @@ export default function Log() {
                     <Tx s="caption" style={{ width: 44 }}>{e.time}</Tx>
                     <View style={{ flex: 1 }}>
                       <Tx s="row" numberOfLines={1}>{f.log}</Tx>
-                      {qty ? <Tx s="caption" style={{ marginTop: 2, textTransform: 'none' }}>{qty}</Tx> : null}
+                      {qty ? <Tx s="caption" style={{ marginTop: 2 }}>{qty}</Tx> : null}
                     </View>
                     <Tx s="rowValue">{comma(f.kcal * e.servings)}</Tx>
                     <Chevron />

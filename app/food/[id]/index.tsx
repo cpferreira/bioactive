@@ -69,14 +69,14 @@ export default function FoodPage() {
           <Pressable onPress={() => { useAnalysis.setState((st) => { const n = { ...st.status }; delete n[f.id]; return { status: n }; }); analyzeFood(f.id); }} style={{ paddingTop: 12 }}><Tx s="label" style={{ color: C.ink }}>Try again →</Tx></Pressable>
         </View>
       ) : <Tx s="desc" style={{ paddingTop: 16 }}>Health scores aren’t estimated for this food yet. Its nutrients still count toward your day.</Tx>}
-      {f.analyzedAt && estimated ? <Tx s="caption" style={{ paddingTop: 12, textTransform: 'none' }}>Estimated from its ingredients · compound amounts from USDA where measured, otherwise AI-estimated levels</Tx> : null}
+      {f.analyzedAt && estimated ? <Tx s="desc" style={{ paddingTop: 16 }}>Estimated from its ingredients. Compound amounts come from USDA where measured; the rest are estimated levels.</Tx> : null}
 
       {f.components?.length ? (
         <>
           <Section label="What’s in it" right="Per serving" />
           {f.components.map((c, i) => (
             <View key={c.name + i} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: i < f.components!.length - 1 ? 1 : 0, borderColor: C.line, gap: 12 }}>
-              <View style={{ flex: 1 }}><Tx s="row">{c.name}</Tx><Tx s="caption" style={{ marginTop: 2, textTransform: 'none' }}>{c.match ? `USDA · ${c.match}` : 'No USDA match'}</Tx></View>
+              <View style={{ flex: 1 }}><Tx s="row">{c.name}</Tx><Tx s="caption" style={{ marginTop: 2 }}>{c.match ? `USDA · ${c.match}` : 'No USDA match'}</Tx></View>
               <Tx s="smallValue">~{c.grams} g</Tx>
             </View>
           ))}

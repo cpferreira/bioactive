@@ -1,5 +1,8 @@
 import React from 'react';
-import { View, Pressable, ScrollView } from 'react-native';
+import { View, Pressable, ScrollView, Text } from 'react-native';
+
+// Ingredient names arrive lowercase from labels; show them in sentence case
+const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 import { router } from 'expo-router';
 import { Flag, Level, PILLARS, PILLAR_NAME, PILLAR_SHORT, Pillar, getFood } from './data/foods';
 import { getCompound } from './data/compounds';
@@ -47,7 +50,13 @@ export function CompoundRows({ rows, foodName, foodId, sources }: { rows: [strin
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Tx s="rowValue" style={{ color: lvl === 'None' ? C.muted : C.ink }}>{lvl}</Tx><Chevron /></View>
             </View>
             <View style={{ height: 2, marginTop: 10, backgroundColor: C.track }}><View style={{ height: 2, width: `${LEVEL_W[lvl] * 100}%`, backgroundColor: C.accent }} /></View>
-            <Tx s="caption" style={{ marginTop: 10, textTransform: 'none' }}>{info?.amount ? `Amount · ${info.amount} · USDA` : info?.source === 'AI' ? 'Level estimated by AI · no USDA measurement' : lvl === 'None' ? (foodId && getFood(foodId)?.analyzedAt ? 'Not detected' : `Amount · 0 ${c?.unit ?? 'mg'}`) : `Est. amount · [X–Y] ${c?.unit ?? 'mg'}`}</Tx>
+            {info?.amount ? (
+              <Tx s="caption" style={{ marginTop: 10 }}>Amount · <Text style={{ textTransform: 'none' }}>{info.amount}</Text> · USDA</Tx>
+            ) : info?.source === 'AI' ? (
+              <Tx s="caption" style={{ marginTop: 10 }}>Estimated level</Tx>
+            ) : lvl !== 'None' && !(foodId && getFood(foodId)?.analyzedAt) ? (
+              <Tx s="caption" style={{ marginTop: 10 }}>Est. amount · <Text style={{ textTransform: 'none' }}>[X–Y] {c?.unit ?? 'mg'}</Text></Tx>
+            ) : null}
             {info?.from?.length && !sources?.[name] ? <Tx s="caption" style={{ marginTop: 4 }}>From {info.from.join(', ')}</Tx> : null}
             {sources?.[name] ? <Tx s="caption" style={{ marginTop: 4 }}>From {sources[name]}</Tx> : null}
             <Tx s="desc" style={{ marginTop: 8 }}>{lvl === 'None' ? `None in ${foodName.toLowerCase()}.` : c?.what}</Tx>
@@ -67,13 +76,13 @@ export function SafetyBody({ flags, ok }: { flags: Flag[]; ok: string[] }) {
       {flags.length === 0 ? <Tx s="desc" style={{ paddingTop: 16 }}>Nothing in this food has evidence of concern or mixed evidence.</Tx> : flags.map((fl) => (
         <View key={fl.name + fl.where} style={{ paddingTop: 18 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: fl.status === 'Evidence of concern' ? C.accent : C.muted }} /><Tx s="caption">{fl.status}</Tx></View>
-          <Tx s="rowValue" style={{ marginTop: 6 }}>{fl.name}</Tx>
+          <Tx s="rowValue" style={{ marginTop: 6 }}>{cap(fl.name)}</Tx>
           <Tx s="caption" style={{ marginTop: 4 }}>{fl.where}</Tx>
           <Tx s="desc" style={{ marginTop: 8 }}>{fl.note}</Tx>
         </View>
       ))}
       <Section label="No concern" right={`${ok.length} ingredient${ok.length === 1 ? '' : 's'}`} />
-      {ok.map((o) => <View key={o} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 14 }}><View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: C.ink }} /><Tx s="row">{o}</Tx></View>)}
+      {ok.map((o) => <View key={o} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 14 }}><View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: C.ink }} /><Tx s="row">{cap(o)}</Tx></View>)}
       <Section label="Rating scale" />
       <View style={{ flexDirection: 'row', gap: 16, paddingTop: 16 }}>{['No concern', 'Mixed evidence', 'Evidence of concern'].map((s) => <Tx key={s} s="caption">● {s}</Tx>)}</View>
       <Button label="How ratings work →" onPress={() => router.push('/methods')} />

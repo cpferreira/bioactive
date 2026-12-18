@@ -112,7 +112,7 @@ function NumField({ label, unit, value, onChange }: { label: string; unit: strin
       <Tx s="row">{label}</Tx>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <TextInput value={value} onChangeText={(t) => onChange(t.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" placeholder="Optional" placeholderTextColor={C.muted} style={{ color: C.ink, fontFamily: F.sansLight, fontSize: 15, textAlign: 'right', minWidth: 80, paddingVertical: 6 }} />
-        <Tx s="label" style={{ textTransform: 'none', width: 32 }}>{unit}</Tx>
+        <Tx s="label" style={{ width: 40 }}>{unit}</Tx>
       </View>
     </View>
   );
@@ -125,7 +125,7 @@ function ActivitySheet() {
   const cardio = TYPES.find((t) => t[0] === type)![1];
   const Dd = ({ label, value, onPress }: { label: string; value: string; onPress: () => void }) => (
     <Pressable onPress={onPress} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1, borderColor: C.line }}>
-      <Tx s="row">{label}</Tx><View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Tx s="label" style={{ textTransform: 'none' }}>{value}</Tx><Chevron dir="down" /></View>
+      <Tx s="row">{label}</Tx><View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Tx s="label">{value}</Tx><Chevron dir="down" /></View>
     </Pressable>
   );
   const Step = ({ v, set, step, max, unit }: { v: number; set: (n: number) => void; step: number; max: number; unit: string }) => (

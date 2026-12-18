@@ -92,7 +92,7 @@ export default function Stores() {
           <Chevron />
         </Pressable>
       ))}
-      <Tx s="caption" style={{ marginTop: 24, textTransform: 'none' }}>Store data © OpenStreetMap contributors</Tx>
+      <Tx s="caption" style={{ marginTop: 24 }}>Store data © OpenStreetMap contributors</Tx>
     </Screen>
   );
 }
