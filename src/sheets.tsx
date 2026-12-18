@@ -8,7 +8,7 @@ import { C, F } from './theme';
 import { MEALS, Meal, TARGET_RANGE, comma, gramsFrom, Split } from './engine';
 import { getFood } from './data/foods';
 
-type SheetName = 'quick' | 'water' | 'activity' | 'kcal' | 'split' | 'fiber' | 'food' | null;
+type SheetName = 'quick' | 'water' | 'activity' | 'kcal' | 'split' | 'fiber' | 'food' | 'report' | null;
 type Opts = { day?: string; foodId?: string };
 export const useSheets = create<{ open: SheetName; day: string; foodId?: string; show: (s: SheetName, o?: Opts) => void }>((set) => ({
   open: null, day: todayKey(),
@@ -220,8 +220,44 @@ function Fiber() {
   );
 }
 
+// ---------- report a problem with a food's data ----------
+const ISSUES = ['Wrong nutrients', 'Wrong serving size', 'Wrong product', 'Wrong ingredients', 'Duplicate', 'Other'];
+function Report() {
+  const foodId = useSheets((s) => s.foodId); const f = getFood(foodId!);
+  const [issue, setIssue] = useState(ISSUES[0]); const [note, setNote] = useState('');
+  const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle'); const [msg, setMsg] = useState('');
+  if (!f) return null;
+  const send = async () => {
+    const url = process.env.EXPO_PUBLIC_SUPABASE_URL, anon = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+    if (!url || !anon) { setState('error'); setMsg('Reporting needs the app’s server to be set up.'); return; }
+    setState('sending');
+    try {
+      const r = await fetch(`${url}/rest/v1/reports`, {
+        method: 'POST', headers: { apikey: anon, Authorization: `Bearer ${anon}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+        body: JSON.stringify({ food_id: f.id, food_title: f.title, issue, note: note.trim() || null, food_snapshot: { title: f.title, brand: f.brand, serving: f.serving, source: f.source, kcal: f.kcal, protein: f.protein, carbs: f.carbs, fat: f.fat, fiber: f.fiber, micros: f.micros } }),
+      });
+      if (!r.ok) throw new Error(String(r.status));
+      setState('sent'); setTimeout(close, 900);
+    } catch { setState('error'); setMsg('Couldn’t send the report. Check your connection and try again.'); }
+  };
+  return (
+    <ScrollView keyboardShouldPersistTaps="handled">
+      <SheetTop label="Report an issue" closeLabel="Cancel" onClose={close} />
+      <Tx s="value" numberOfLines={2}>{f.title}</Tx>
+      <Tx s="row" style={{ marginTop: 20 }}>What’s wrong?</Tx>
+      <Chips items={ISSUES} value={issue} onChange={setIssue} />
+      <View style={{ marginTop: 16, borderWidth: 1, borderColor: C.line, padding: 12, minHeight: 96 }}>
+        <TextInput value={note} onChangeText={setNote} multiline placeholder="Details (optional), e.g. the label says 180 kcal" placeholderTextColor={C.muted} style={{ color: C.ink, fontFamily: F.sansLight, fontSize: 15, minHeight: 72, textAlignVertical: 'top' }} />
+      </View>
+      {state === 'error' ? <Tx s="desc" style={{ marginTop: 12 }}>{msg}</Tx> : null}
+      <Button label={state === 'sending' ? 'Sending…' : state === 'sent' ? 'Thanks, reported' : 'Send report'} onPress={() => { if (state === 'idle' || state === 'error') send(); }} />
+      <Tx s="desc" style={{ marginTop: 12 }}>Want it fixed for you right away? Use “Edit a copy” to make your own corrected version.</Tx>
+    </ScrollView>
+  );
+}
+
 export function Sheets() {
   const open = useSheets((s) => s.open);
-  const body = open === 'quick' ? <QuickLog /> : open === 'water' ? <Water /> : open === 'activity' ? <ActivitySheet /> : open === 'kcal' ? <Calories /> : open === 'split' ? <MacroSplit /> : open === 'fiber' ? <Fiber /> : open === 'food' ? <LogFood key={useSheets.getState().foodId} /> : null;
+  const body = open === 'quick' ? <QuickLog /> : open === 'water' ? <Water /> : open === 'activity' ? <ActivitySheet /> : open === 'kcal' ? <Calories /> : open === 'split' ? <MacroSplit /> : open === 'fiber' ? <Fiber /> : open === 'food' ? <LogFood key={useSheets.getState().foodId} /> : open === 'report' ? <Report key={useSheets.getState().foodId} /> : null;
   return <Sheet visible={open !== null} onClose={() => { if (open === 'quick') useApp.getState().finishLogging(); close(); }}>{body}</Sheet>;
 }

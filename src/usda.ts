@@ -46,9 +46,9 @@ export function toFood(d: any, source = 'USDA FoodData Central'): Food {
   };
 }
 
-export async function searchFoods(q: string): Promise<SearchHit[]> {
+export async function searchFoods(q: string, types = 'Foundation,SR Legacy,Branded'): Promise<SearchHit[]> {
   if (q.trim().length < 2) return [];
-  const r = await fetch(`${FDC}/foods/search?api_key=${KEY}&pageSize=15&dataType=Foundation,SR%20Legacy,Branded&query=${encodeURIComponent(q)}`);
+  const r = await fetch(`${FDC}/foods/search?api_key=${KEY}&pageSize=15&dataType=${encodeURIComponent(types)}&query=${encodeURIComponent(q)}`);
   if (!r.ok) throw new Error(`USDA ${r.status}`);
   const j = await r.json();
   return (j.foods || []).map((d: any) => {
@@ -70,22 +70,47 @@ export async function lookupBarcode(upc: string): Promise<Food | null> {
     const j = await r.json(); const d = (j.foods || []).find((x: any) => String(x.gtinUpc || '').replace(/^0+/, '') === upc.replace(/^0+/, ''));
     if (d) return toFood(await (await fetch(`${FDC}/food/${d.fdcId}?api_key=${KEY}`)).json(), 'Barcode matched · USDA Branded Foods');
   } catch {}
+  const f = await lookupOFF(upc);
+  if (f) f.source = 'Barcode matched · Open Food Facts';
+  return f;
+}
+
+// Open Food Facts product (barcode = code) → Food
+export async function lookupOFF(upc: string): Promise<Food | null> {
   try {
     const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${upc}.json`);
-    const j = await r.json(); if (j.status !== 1) return null; const p = j.product; const nm = p.nutriments || {};
-    const per = p.serving_quantity ? p.serving_quantity / 100 : 1; const label = p.serving_size || '100 g';
-    const g = (k: string) => (nm[`${k}_serving`] ?? (nm[`${k}_100g`] ?? 0) * per) as number;
-    // Open Food Facts stores nutrients in grams per 100 g; convert to each micro's unit per serving
-    const micros = MICROS.map((_, i) => {
-      const v = nm[`${OFF_KEYS[i]}_serving`] ?? (nm[`${OFF_KEYS[i]}_100g`] != null ? nm[`${OFF_KEYS[i]}_100g`] * per : undefined);
-      return fmt(typeof v === 'number' ? v * (UNITS[i] === 'µg' ? 1e6 : 1e3) : 0, i);
-    });
-    const title = p.product_name || 'Scanned product';
-    return {
-      id: `off-${upc}`, title, log: `${title} · ${label}`, brand: p.brands || 'Scanned product', serving: label, source: 'Barcode matched · Open Food Facts',
-      kcal: Math.round(g('energy-kcal')), protein: Math.round(g('proteins')), carbs: Math.round(g('carbohydrates')), fat: Math.round(g('fat')), fiber: Math.round(g('fiber')),
-      micros, pts: Object.fromEntries(PILLARS.map((x) => [x, 0])) as any, safety: -1, flags: [], ok: (p.ingredients_text || '').split(/,\s*/).filter(Boolean).slice(0, 8), compounds: {} as any, origin: 'off',
-      ingredients: p.ingredients_text || undefined, category: (p.categories || '').split(',').pop()?.trim() || undefined, servingGrams: p.serving_quantity ? Number(p.serving_quantity) : 100,
-    };
+    const j = await r.json(); if (j.status !== 1) return null;
+    return offToFood(upc, j.product);
   } catch { return null; }
+}
+
+function offToFood(upc: string, p: any): Food {
+  const nm = p.nutriments || {};
+  const per = p.serving_quantity ? p.serving_quantity / 100 : 1; const label = p.serving_size || '100 g';
+  const g = (k: string) => (nm[`${k}_serving`] ?? (nm[`${k}_100g`] ?? 0) * per) as number;
+  // Open Food Facts stores nutrients in grams per 100 g; convert to each micro's unit per serving
+  const micros = MICROS.map((_, i) => {
+    const v = nm[`${OFF_KEYS[i]}_serving`] ?? (nm[`${OFF_KEYS[i]}_100g`] != null ? nm[`${OFF_KEYS[i]}_100g`] * per : undefined);
+    return fmt(typeof v === 'number' ? v * (UNITS[i] === 'µg' ? 1e6 : 1e3) : 0, i);
+  });
+  const title = p.product_name || 'Scanned product';
+  return {
+    id: `off-${upc}`, title, log: `${title} · ${label}`, brand: p.brands || 'Scanned product', serving: label, source: 'Open Food Facts',
+    kcal: Math.round(g('energy-kcal')), protein: Math.round(g('proteins')), carbs: Math.round(g('carbohydrates')), fat: Math.round(g('fat')), fiber: Math.round(g('fiber')),
+    micros, pts: Object.fromEntries(PILLARS.map((x) => [x, 0])) as any, safety: -1, flags: [], ok: (p.ingredients_text || '').split(/,\s*/).filter(Boolean).slice(0, 8), compounds: {} as any, origin: 'off',
+    ingredients: p.ingredients_text || undefined, category: (p.categories || '').split(',').pop()?.trim() || undefined, servingGrams: p.serving_quantity ? Number(p.serving_quantity) : 100,
+  };
+}
+
+// Open Food Facts text search (brands and packaged products)
+export type OffHit = { code: string; title: string; brand: string; kcal: number; serving: string };
+export async function searchOFF(q: string): Promise<OffHit[]> {
+  if (q.trim().length < 2) return [];
+  const r = await fetch(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=15&fields=code,product_name,brands,nutriments,serving_size,serving_quantity`);
+  if (!r.ok) throw new Error(`OFF ${r.status}`);
+  const j = await r.json();
+  return (j.products || []).filter((p: any) => p.code && p.product_name).map((p: any) => {
+    const nm = p.nutriments || {}; const per = p.serving_quantity ? p.serving_quantity / 100 : 1;
+    return { code: String(p.code), title: p.product_name, brand: (p.brands || '').split(',')[0], kcal: Math.round(nm['energy-kcal_serving'] ?? (nm['energy-kcal_100g'] ?? 0) * per), serving: p.serving_size || '100 g' };
+  });
 }

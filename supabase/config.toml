@@ -2,3 +2,6 @@ project_id = "bioactive"
 
 [functions.analyze]
 verify_jwt = true
+
+[functions.studies]
+verify_jwt = true

@@ -271,3 +271,12 @@ export const SheetTop = ({ label, onClose, closeLabel = 'Close' }: { label: stri
 
 export const Divider = () => <View style={{ height: 1, backgroundColor: C.line }} />;
 export const Dashed = () => <Svg height={1} width="100%"><Line x1="0" y1="0.5" x2="100%" y2="0.5" stroke={C.muted} strokeDasharray="2 3" /></Svg>;
+
+// ---------- favorite star ----------
+export function Star({ on, size = 22 }: { on: boolean; size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path d="M12 3.2l2.6 5.6 6.1.7-4.5 4.2 1.2 6.1L12 16.8l-5.4 3 1.2-6.1-4.5-4.2 6.1-.7z" fill={on ? C.ink : 'none'} stroke={C.ink} strokeWidth={1.2} strokeLinejoin="round" />
+    </Svg>
+  );
+}

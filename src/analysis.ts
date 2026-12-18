@@ -15,7 +15,7 @@ const setStatus = (id: string, s: Status | null) => useAnalysis.setState((st) =>
 
 const fmtMicro = (v: number, i: number) => (v > 0 && v < Math.pow(10, -MICRO_DEC[i]) / 2 ? 'Trace' : `${v.toFixed(MICRO_DEC[i]).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} ${MICRO_UNIT[i]}`);
 
-export const needsAnalysis = (f?: Food) => !!f && (f.origin === 'usda' || f.origin === 'off') && !f.analyzedAt;
+export const needsAnalysis = (f?: Food) => !!f && (f.origin === 'usda' || f.origin === 'off' || f.origin === 'custom') && !f.analyzedAt;
 
 export async function analyzeFood(id: string): Promise<void> {
   const f = getFood(id);
@@ -40,7 +40,7 @@ export async function analyzeFood(id: string): Promise<void> {
     const next: Food = {
       ...f, micros, microsEstimated: est,
       pts: a.pts as Record<Pillar, number>, compounds: a.compounds as Record<Pillar, [string, Level][]>, compoundInfo: a.compoundInfo,
-      safety: a.safety, flags: a.flags, ok: a.ok, components: a.components, analyzedAt: a.analyzedAt,
+      safety: a.safety, flags: a.flags, ok: a.ok, components: a.components, analyzedAt: a.analyzedAt, levelHints: undefined,
     };
     useApp.getState().saveCustomFood(next);
     setStatus(id, null);

@@ -1,0 +1,142 @@
+// How much of a compound is in one serving.
+//
+// 1. Measured: the analysis server summed USDA FoodData Central values for this food's
+//    ingredients (carotenoids, omega-3s, choline, sterols, caffeine, fiber).
+// 2. Estimated from ingredients: each ingredient (grams per serving) is matched to a
+//    typical concentration range per 100 g; ranges are scaled to the grams and summed.
+// 3. Estimated from level: no ingredient has published values, so the range typical of
+//    foods with the same level (High / Moderate / Low) is scaled to the serving weight.
+// 4. Not quantified: no amount data exists for this compound class.
+import { Food, Level } from './data/foods';
+import { CONCENTRATIONS, BUNDLED_COMPONENTS, Conc } from './data/concentrations';
+import { getCompound } from './data/compounds';
+
+export type Confidence = 'Measured' | 'Estimated' | 'None' | 'Unknown';
+// Where the amount came from: lab value, ingredient concentrations, the food's level (no data), or nothing
+export type Basis = 'measured' | 'ingredients' | 'level' | 'none' | 'unknown';
+export type Estimate = {
+  amount: string;           // "80–250 mg", "7,325 µg", "0 mg", "Not quantified"
+  confidence: Confidence;
+  method: string;           // one-paragraph explanation for Data confidence
+  parts: string[];          // per-ingredient working, e.g. "Blueberries · 80–250 mg per 100 g × 190 g"
+  lo?: number; hi?: number; unit?: string; note?: string; // numeric range, when there is one
+  basis: Basis;
+};
+
+const SUP: Record<string, string> = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
+const pow10 = (v: number) => {
+  if (v <= 0) return '0';
+  let e = Math.floor(Math.log10(v)); let m = Math.round(v / Math.pow(10, e));
+  if (m === 10) { m = 1; e += 1; }
+  return `${m === 1 ? '' : `${m}×`}10${String(e).split('').map((d) => SUP[d] ?? d).join('')}`;
+};
+export function fmtNum(v: number, unit: string): string {
+  if (unit === 'CFU') return pow10(v);
+  if (v >= 10000) return String(Math.round(v / 100) * 100);
+  if (v >= 1000) return String(Math.round(v / 10) * 10);
+  if (v >= 10) return String(Math.round(v));
+  if (v >= 1) return v.toFixed(1).replace(/\.0$/, '');
+  return v.toFixed(2).replace(/0$/, '');
+}
+const withCommas = (s: string) => s.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+const range = (lo: number, hi: number, unit: string) => {
+  const a = withCommas(fmtNum(lo, unit)), b = withCommas(fmtNum(hi, unit));
+  return `${a === b ? a : `${a}–${b}`} ${unit}`;
+};
+
+function servingGrams(f: Food): number {
+  if (f.servingGrams) return f.servingGrams;
+  const m = f.serving.match(/(\d+(?:\.\d+)?)\s*(g|ml)\b/i);
+  return m ? Number(m[1]) : 100;
+}
+export function componentsOf(f: Food): { name: string; grams: number }[] {
+  if (f.components?.length) return f.components;
+  if (BUNDLED_COMPONENTS[f.id]) return BUNDLED_COMPONENTS[f.id];
+  return [{ name: f.title, grams: servingGrams(f) }];
+}
+// "7,325 µg" → { lo, hi, unit }; compound strings like "EPA + DHA 2,149 mg · ALA 300 mg" are left alone
+function measuredNumber(s: string): { lo?: number; hi?: number; unit?: string } {
+  if (s.includes('·')) return {};
+  const m = s.replace(/,/g, '').match(/(\d+(?:\.\d+)?)\s*(µg|mg|g)\b/);
+  return m ? { lo: Number(m[1]), hi: Number(m[1]), unit: m[2] } : {};
+}
+const match = (entries: Conc[], name: string) => { const n = name.toLowerCase(); return entries.find((e) => n.includes(e.key)); };
+
+export function estimateAmount(f: Food, compound: string, level: Level): Estimate {
+  const info = f.compoundInfo?.[compound];
+  const unit = CONCENTRATIONS[compound]?.unit ?? getCompound(compound)?.unit ?? 'mg';
+
+  if (info?.amount && info.source === 'USDA') {
+    return {
+      amount: info.amount, confidence: 'Measured', parts: [], basis: 'measured', ...measuredNumber(info.amount),
+      method: `Summed from USDA FoodData Central lab values for ${info.from?.length ? info.from.join(', ').toLowerCase() : 'this food'}, scaled to the grams in one serving. USDA values are averages, so this exact product can differ somewhat.`,
+    };
+  }
+  if (compound === 'Dietary fiber' && f.fiber > 0) {
+    return { amount: `${f.fiber} g`, confidence: 'Measured', parts: [], basis: 'measured', lo: f.fiber, hi: f.fiber, unit: 'g', method: `From the food’s nutrition data (${f.source || 'label'}), per serving.` };
+  }
+  const table = CONCENTRATIONS[compound];
+  if (table) {
+    const comps = componentsOf(f);
+    let lo = 0, hi = 0; const parts: string[] = []; let matchedG = 0; const notes = new Set<string>();
+    for (const c of comps) {
+      const e = match(table.entries, c.name);
+      if (!e) continue;
+      lo += (e.range[0] * c.grams) / 100; hi += (e.range[1] * c.grams) / 100; matchedG += c.grams;
+      if (e.note) notes.add(e.note);
+      parts.push(`${c.name} · ${range(e.range[0], e.range[1], unit)} per 100 g × ${Math.round(c.grams)} g`);
+    }
+    if (parts.length) {
+      const label = notes.size === 1 ? `${[...notes][0]} ` : '';
+      return {
+        amount: `${label}${range(lo, hi, unit)}`, confidence: 'Estimated', parts, lo, hi, unit, note: notes.size === 1 ? [...notes][0] : undefined, basis: 'ingredients',
+        method: `Estimated from the typical range of ${table.basis} in ${parts.length > 1 ? 'each ingredient' : 'this food'}, scaled to the grams in one serving. The range is wide because real amounts vary with variety, ripeness, growing conditions, storage and cooking.`,
+      };
+    }
+    // Data-backed nutrients (carotenoids, omega-3s, choline): the table covers the meaningful sources
+    if (!table.bands) return { amount: `0 ${unit}`, confidence: 'None', parts: [], lo: 0, hi: 0, unit, basis: 'none', method: `None of this food’s ingredients are a meaningful source of ${compound.toLowerCase()}.` };
+  }
+  if (level === 'None') {
+    return { amount: `0 ${unit}`, confidence: 'None', parts: [], lo: 0, hi: 0, unit, basis: 'none', method: `None of this food’s ingredients are a known source of ${compound.toLowerCase()}.` };
+  }
+  if (table) {
+    if (table.bands && level in table.bands) {
+      const [bl, bh] = table.bands[level as 'High' | 'Moderate' | 'Low'];
+      const g = servingGrams(f);
+      if (compound === 'Prebiotic fiber' && f.fiber >= 0) { // can't exceed the food's total fiber
+        const lo2 = Math.min((bl * g) / 100, f.fiber), hi2 = Math.min((bh * g) / 100, f.fiber);
+        if (hi2 <= 0) return { amount: '0 g', confidence: 'None', parts: [], lo: 0, hi: 0, unit, basis: 'none', method: 'This food has no fiber, so it has no prebiotic fiber.' };
+        return { amount: range(lo2, hi2, unit), confidence: 'Estimated', parts: [], lo: lo2, hi: hi2, unit, basis: 'level', method: `No published values matched this food’s ingredients, so this is the range typical of foods with a ${level.toLowerCase()} level of prebiotic fiber, capped at the food’s total fiber (${f.fiber} g). Treat it as a rough guide.` };
+      }
+      return {
+        amount: range((bl * g) / 100, (bh * g) / 100, unit), confidence: 'Estimated', parts: [], lo: (bl * g) / 100, hi: (bh * g) / 100, unit, basis: 'level',
+        method: `No published values matched this food’s ingredients, so this is the range typical of foods with a ${level.toLowerCase()} level of ${table.basis} (${range(bl, bh, unit)} per 100 g), scaled to the ${Math.round(g)} g serving. Treat it as a rough guide.`,
+      };
+    }
+  }
+  return {
+    amount: 'Not quantified', confidence: 'Unknown', parts: [], basis: 'unknown',
+    method: `There isn’t reliable food-composition data for ${compound.toLowerCase()} yet, so only a level is shown, based on the food’s ingredients and how it’s made.`,
+  };
+}
+
+// A day's amount: each logged food's estimate × servings, summed. Measured values
+// (single numbers like "7,325 µg") count as both ends of the range.
+export function dayEstimate(items: { food: Food; servings: number; level: Level }[], compound: string): Estimate {
+  let lo = 0, hi = 0, unit = CONCENTRATIONS[compound]?.unit ?? getCompound(compound)?.unit ?? 'mg';
+  let measured = 0, estimated = 0, unknown = 0; const parts: string[] = [];
+  for (const { food, servings, level } of items) {
+    const e = estimateAmount(food, compound, level);
+    if (e.confidence === 'None') continue;
+    let a = e.lo, b = e.hi;
+    if (e.confidence === 'Measured') { const m = e.amount.replace(/,/g, '').match(/(\d+(?:\.\d+)?)\s*(µg|mg|g)/); if (m) { a = b = Number(m[1]); unit = m[2]; } }
+    if (a == null || b == null) { unknown++; continue; }
+    lo += a * servings; hi += b * servings; if (e.confidence === 'Measured') measured++; else estimated++;
+    parts.push(`${food.title.split(',')[0]}${servings !== 1 ? ` × ${servings}` : ''} · ${e.amount}`);
+  }
+  if (!parts.length) return { amount: unknown ? 'Not quantified' : `0 ${unit}`, confidence: unknown ? 'Unknown' : 'None', parts: [], basis: unknown ? 'unknown' : 'none', method: unknown ? `There isn’t reliable food-composition data for ${compound.toLowerCase()} yet.` : `None of the foods logged are a known source of ${compound.toLowerCase()}.` };
+  return {
+    amount: range(lo, hi, unit), confidence: estimated ? 'Estimated' : 'Measured', parts, lo, hi, unit, basis: estimated ? 'ingredients' : 'measured',
+    method: `Each logged food’s amount, times the servings you logged, added together.${unknown ? ' Some foods couldn’t be quantified and aren’t included.' : ''}`,
+  };
+}

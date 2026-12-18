@@ -23,7 +23,9 @@ export type Food = {
   flags: Flag[];
   ok: string[];
   compounds: Record<Pillar, [string, Level][]>;
-  origin?: 'bundled' | 'usda' | 'off';
+  origin?: 'bundled' | 'usda' | 'off' | 'custom';
+  copiedFrom?: string; // custom foods: the food this was copied from
+  levelHints?: Record<string, Level>; // levels from food data / ingredient analysis, used only where no amount can be estimated
   // live foods: what the analysis pipeline needs, and what it returned
   ingredients?: string;
   category?: string;

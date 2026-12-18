@@ -4,9 +4,11 @@ import { View, Pressable, ScrollView, Text } from 'react-native';
 // Ingredient names arrive lowercase from labels; show them in sentence case
 const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 import { router } from 'expo-router';
-import { Flag, Level, PILLARS, PILLAR_NAME, PILLAR_SHORT, Pillar, getFood } from './data/foods';
+import { Flag, Food, Level, PILLARS, PILLAR_NAME, PILLAR_SHORT, Pillar, getFood } from './data/foods';
+import { estimateAmount, dayEstimate, Confidence } from './estimate';
+import { scoreCompounds } from './scoring';
 import { getCompound } from './data/compounds';
-import { Section, Tx, Ring, Chevron, Button } from './ui';
+import { Section, Tx, Ring, Chevron, Button, Bar } from './ui';
 import { C } from './theme';
 
 type Key = Pillar | 'Safety';
@@ -37,34 +39,40 @@ export function ScoreHero({ value, label }: { value: number | null; label: strin
   );
 }
 
-export function CompoundRows({ rows, foodName, foodId, sources }: { rows: [string, Level][]; foodName: string; foodId?: string; sources?: Record<string, string> }) {
+// Uppercase captions would turn µg into "ΜG", so captions spell it mcg
+const capUnit = (s: string) => s.replace(/µg/g, 'mcg');
+const CONF_LABEL: Record<Confidence, string> = { Measured: 'Measured', Estimated: 'Estimated', Unknown: 'Level only', None: '' };
+
+export function CompoundRows({ rows, foodName, foodId, pillar, day }: { rows: [string, Level][]; foodName: string; foodId?: string; pillar?: string; day?: { food: Food; servings: number }[] }) {
   return (
     <>
       <Section label="Composition" right="Level" />
       {rows.map(([name, lvl], i) => {
-        const c = getCompound(name); const info = foodId ? getFood(foodId)?.compoundInfo?.[name] : undefined;
+        const c = getCompound(name); const f = foodId ? getFood(foodId) : undefined;
+        const e = f ? estimateAmount(f, name, lvl) : day ? dayEstimate(day.map((d) => ({ ...d, level: levelIn(d.food, name) })), name) : null;
+        const none = lvl === 'None';
+        const line1 = !e ? '' : e.confidence === 'Measured' || e.confidence === 'None' ? `Amount · ${e.amount}` : `Est. amount · ${e.amount}`;
+        const line2 = [e ? CONF_LABEL[e.confidence] : '', `${c?.strength ?? 'Early'} evidence`].filter(Boolean).join(' · ');
         return (
-          <Pressable key={name} onPress={() => router.push({ pathname: '/compound/[name]', params: { name, food: foodId ?? '', level: lvl } })} style={{ paddingVertical: 18, borderBottomWidth: i < rows.length - 1 ? 1 : 0, borderColor: C.line }}>
+          <Pressable key={name} onPress={() => router.push({ pathname: '/compound/[name]', params: { name, food: foodId ?? '', level: lvl, pillar: pillar ?? '' } })} style={{ paddingVertical: 24, borderBottomWidth: i < rows.length - 1 ? 1 : 0, borderColor: C.line }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Tx s="row">{name}</Tx>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Tx s="rowValue" style={{ color: lvl === 'None' ? C.muted : C.ink }}>{lvl}</Tx><Chevron /></View>
+              <Tx s="row" style={{ color: none ? C.muted : C.ink }}>{name}</Tx>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Tx s="rowValue" style={{ color: none ? C.muted : C.ink }}>{lvl}</Tx><Chevron /></View>
             </View>
-            <View style={{ height: 2, marginTop: 10, backgroundColor: C.track }}><View style={{ height: 2, width: `${LEVEL_W[lvl] * 100}%`, backgroundColor: C.accent }} /></View>
-            {info?.amount ? (
-              <Tx s="caption" style={{ marginTop: 10 }}>Amount · <Text style={{ textTransform: 'none' }}>{info.amount}</Text> · USDA</Tx>
-            ) : info?.source === 'AI' ? (
-              <Tx s="caption" style={{ marginTop: 10 }}>Estimated level</Tx>
-            ) : lvl !== 'None' && !(foodId && getFood(foodId)?.analyzedAt) ? (
-              <Tx s="caption" style={{ marginTop: 10 }}>Est. amount · <Text style={{ textTransform: 'none' }}>[X–Y] {c?.unit ?? 'mg'}</Text></Tx>
-            ) : null}
-            {info?.from?.length && !sources?.[name] ? <Tx s="caption" style={{ marginTop: 4 }}>From {info.from.join(', ')}</Tx> : null}
-            {sources?.[name] ? <Tx s="caption" style={{ marginTop: 4 }}>From {sources[name]}</Tx> : null}
-            <Tx s="desc" style={{ marginTop: 8 }}>{lvl === 'None' ? `None in ${foodName.toLowerCase()}.` : c?.what}</Tx>
+            <Bar pct={LEVEL_W[lvl]} style={{ marginTop: 14 }} />
+            {line1 ? <Tx s="caption" style={{ marginTop: 16, color: C.ink }}>{capUnit(line1)}</Tx> : null}
+            <Tx s="caption" style={{ marginTop: 6, color: C.ink }}>{line2}</Tx>
+            <Tx s="desc" style={{ marginTop: 12 }}>{none ? `None in ${foodName.toLowerCase()}.` : c?.what}</Tx>
           </Pressable>
         );
       })}
     </>
   );
+}
+
+// A food's level for a compound, from whichever pillar lists it
+export function levelIn(f: Food, name: string): Level {
+  return scoreCompounds(f)[name]?.level ?? 'None';
 }
 
 export function SafetyBody({ flags, ok }: { flags: Flag[]; ok: string[] }) {

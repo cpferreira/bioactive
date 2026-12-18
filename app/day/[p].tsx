@@ -5,8 +5,8 @@ import { totals, emptyDay } from '../../src/engine';
 import { getFood, Level, Pillar, Flag } from '../../src/data/foods';
 import { Screen, Section, Row, Tx } from '../../src/ui';
 import { PillarTabs, ScoreHero, CompoundRows, SafetyBody, keyName } from '../../src/pillar';
+import { RULES, dayLevel } from '../../src/scoring';
 
-const RANK: Record<Level, number> = { High: 3, Moderate: 2, Low: 1, None: 0 };
 
 export default function DayPillar() {
   const { p } = useLocalSearchParams<{ p: string }>(); const k = p as Pillar | 'Safety';
@@ -20,13 +20,13 @@ export default function DayPillar() {
     foods.forEach((f) => { f.flags.forEach((fl) => { if (!flags.some((x) => x.name === fl.name && x.where === fl.where)) flags.push(fl); }); f.ok.forEach((o) => ok.add(o)); });
     body = <SafetyBody flags={flags} ok={[...ok]} />;
   } else {
-    const best: Record<string, Level> = {}; const src: Record<string, string[]> = {};
-    foods.forEach((f) => (f.compounds[k] || []).forEach(([n, l]) => { if (RANK[l] > RANK[best[n] ?? 'None'] || !best[n]) best[n] = RANK[l] > RANK[best[n] ?? 'None'] ? l : (best[n] ?? l); if (l !== 'None') (src[n] = src[n] || []).push(f.title.split(',')[0]); }));
-    const rows = Object.entries(best).sort((a, b) => RANK[b[1]] - RANK[a[1]]).slice(0, 4) as [string, Level][];
+    const items = log.entries.map((e) => ({ food: getFood(e.foodId)!, servings: e.servings })).filter((d) => d.food);
+    const order: Record<Level, number> = { High: 3, Moderate: 2, Low: 1, None: 0 };
+    const rows = items.length ? RULES[k].map(([n]) => ({ n, ...dayLevel(items, n) })).sort((a, b) => order[b.level] - order[a.level] || b.frac - a.frac).slice(0, 4).map((r) => [r.n, r.level] as [string, Level]) : [];
     const contrib = foods.map((f) => ({ f, v: f.pts[k] })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
     body = (
       <>
-        {rows.length ? <CompoundRows rows={rows} foodName="your foods" sources={Object.fromEntries(Object.entries(src).map(([n, l]) => [n, [...new Set(l)].join(', ')]))} /> : <Tx s="desc" style={{ paddingTop: 24 }}>Nothing logged for {label.toLowerCase()} yet. Pre-log a meal to see its effect here.</Tx>}
+        {rows.length ? <CompoundRows rows={rows} foodName="your foods" pillar={k} day={items} /> : <Tx s="desc" style={{ paddingTop: 24 }}>Nothing logged for {label.toLowerCase()} yet. Pre-log a meal to see its effect here.</Tx>}
         {contrib.length ? <Section label="From your foods" right="Points" /> : null}
         {contrib.map(({ f, v }, i) => <Row key={f.id + i} title={f.log} value={String(v)} chevron onPress={() => router.push(`/food/${f.id}`)} divider={i < contrib.length - 1} />)}
       </>

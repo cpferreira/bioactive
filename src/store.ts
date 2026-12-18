@@ -2,7 +2,11 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DayLog, Entry, Meal, Activity, Targets, DEFAULT_TARGETS, DEFAULT_SPLIT, Split, gramsFrom, emptyDay, uid, nowTime } from './engine';
-import { registerFood, Food } from './data/foods';
+import { registerFood, Food, FOODS } from './data/foods';
+import { deriveFood, deriveAndRegister } from './scoring';
+
+// Built-in foods: levels and scores come from estimated amounts
+FOODS.forEach((f) => Object.assign(f, deriveFood(f)));
 
 export const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const addDays = (key: string, n: number) => { const [y, m, d] = key.split('-').map(Number); const dt = new Date(y, m - 1, d + n); return dayKey(dt); };
@@ -24,6 +28,7 @@ type State = {
   list: Record<string, boolean>; // shopping list
   devices: Record<string, boolean>;
   customFoods: Record<string, Food>;
+  favorites: Record<string, boolean>;
   pendingLog: boolean;
   logPulse: number; // increments to play the tab-bar check
   seeded: boolean;
@@ -47,6 +52,8 @@ type State = {
   toggleList: (id: string) => void;
   toggleDevice: (id: string) => void;
   saveCustomFood: (f: Food) => void;
+  deleteCustomFood: (id: string) => void;
+  toggleFavorite: (id: string) => void;
   seed: () => void;
 };
 
@@ -56,7 +63,7 @@ export const useApp = create<State>()(
   persist(
     (set, get) => ({
       days: {}, day: todayKey(), mealSel: mealForNow(), targets: DEFAULT_TARGETS, split: DEFAULT_SPLIT, logDay: null,
-      prefs: { recs: true, reminders: true, metric: false, watch: true, syncActivity: true, exerciseKcal: false }, list: {}, devices: {}, customFoods: {},
+      prefs: { recs: true, reminders: true, metric: false, watch: true, syncActivity: true, exerciseKcal: false }, list: {}, devices: {}, customFoods: {}, favorites: {},
       pendingLog: false, logPulse: 0, seeded: false,
       getDay: (k) => get().days[k ?? get().day] ?? emptyDay(),
       setDay: (k) => set({ day: k }),
@@ -89,7 +96,9 @@ export const useApp = create<State>()(
       setPref: (k, v) => set({ prefs: { ...get().prefs, [k]: v } }),
       toggleList: (id) => set({ list: { ...get().list, [id]: !get().list[id] } }),
       toggleDevice: (id) => set({ devices: { ...get().devices, [id]: !get().devices[id] } }),
-      saveCustomFood: (f) => { registerFood(f); set({ customFoods: { ...get().customFoods, [f.id]: f } }); },
+      saveCustomFood: (f) => { const d = deriveAndRegister(f); set({ customFoods: { ...get().customFoods, [d.id]: d } }); },
+      deleteCustomFood: (id) => { const c = { ...get().customFoods }; delete c[id]; const fav = { ...get().favorites }; delete fav[id]; set({ customFoods: c, favorites: fav }); },
+      toggleFavorite: (id) => { const fav = { ...get().favorites }; if (fav[id]) delete fav[id]; else fav[id] = true; set({ favorites: fav }); },
       seed: () => {
         if (get().seeded) return;
         const t = todayKey(), y = addDays(t, -1);
@@ -116,8 +125,8 @@ export const useApp = create<State>()(
         return s;
       },
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: (s) => ({ days: s.days, targets: s.targets, split: s.split, prefs: s.prefs, list: s.list, devices: s.devices, customFoods: s.customFoods, seeded: s.seeded }),
-      onRehydrateStorage: () => (s) => { if (s) Object.values(s.customFoods || {}).forEach(registerFood); },
+      partialize: (s) => ({ days: s.days, targets: s.targets, split: s.split, prefs: s.prefs, list: s.list, devices: s.devices, customFoods: s.customFoods, favorites: s.favorites, seeded: s.seeded }),
+      onRehydrateStorage: () => (s) => { if (s) Object.values(s.customFoods || {}).forEach(deriveAndRegister); },
     },
   ),
 );
