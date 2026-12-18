@@ -24,6 +24,12 @@ export function unitsFor(f: Food): Unit[] {
     const name = m[2].trim().toLowerCase().replace(/s$/, '');
     if (!['serving', 'g', 'gram', 'oz'].includes(name)) units.push({ key: name, label: name, grams: Number(m[3]) / frac(m[1]), step: 0.25 });
   }
+  for (const p of f.portions ?? []) {
+    const pm = p.label.match(/^([\d.\/]+)\s+(.+)$/); if (!pm) continue;
+    const name = pm[2].trim(); const n = frac(pm[1]) || 1;
+    if (/^(g|grams?|oz|ounces?|serving|servings)$/i.test(name)) continue; // already offered
+    if (!units.some((u) => u.key === name.toLowerCase().replace(/s$/, '') || u.key === name)) units.push({ key: name, label: name, grams: p.grams / n, step: n < 1 ? 0.25 : 1 });
+  }
   units.push({ key: 'g', label: 'g', grams: 1, step: 10 }, { key: 'oz', label: 'oz', grams: OZ, step: 0.5 });
   if (isLiquid(f)) units.push({ key: 'ml', label: 'ml', grams: 1, step: 10 }, { key: 'floz', label: 'fl oz', grams: FLOZ, step: 1 }); // ml ≈ g for most drinks
   return units;

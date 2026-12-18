@@ -32,6 +32,7 @@ export type Food = {
   ingredients?: string;
   category?: string;
   servingGrams?: number;
+  portions?: { label: string; grams: number }[]; // household measures from USDA ("1 large" = 50 g), best first
   microsEstimated?: boolean[]; // true where a micro came from ingredient analysis, not the label
   compoundInfo?: Record<string, { level: Level; source: 'USDA' | 'AI'; amount?: string; from?: string[] }>;
   components?: { name: string; grams: number; match?: string; fdcId?: number }[];

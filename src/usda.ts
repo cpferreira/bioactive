@@ -28,11 +28,61 @@ function nutrientMap(list: any[]): Record<string, number> {
   return m;
 }
 
+// Household measures USDA lists for basic foods (SR Legacy, Foundation, survey foods),
+// e.g. "1 large" = 50 g for an egg. Branded foods use their label serving instead.
+const FRAC: Record<string, string> = { '0.25': '1/4', '0.33': '1/3', '0.5': '1/2', '0.67': '2/3', '0.75': '3/4' };
+const amt = (a: number) => FRAC[a.toFixed(2)] ?? String(Math.round(a * 100) / 100);
+export function portionsOf(d: any): { label: string; grams: number; amount: number }[] {
+  const out: { label: string; grams: number; amount: number }[] = [];
+  // food details carry foodPortions; search results carry foodMeasures ({ disseminationText, gramWeight })
+  const raw = [...(d.foodPortions || []), ...(d.foodMeasures || []).map((m: any) => ({ portionDescription: m.disseminationText, gramWeight: m.gramWeight }))];
+  for (const p of raw) {
+    const g = Number(p.gramWeight); if (!(g > 0) || g > 1500) continue;
+    let label = '';
+    const desc = (p.portionDescription || '').trim();
+    if (desc && !/quantity not specified/i.test(desc)) label = desc;
+    else {
+      const unit = p.measureUnit?.name && !/undetermined/i.test(p.measureUnit.name) ? p.measureUnit.name : '';
+      const mod = p.modifier && !/^\d+$/.test(String(p.modifier)) ? String(p.modifier) : '';
+      label = [amt(Number(p.amount) || 1), unit, unit && mod ? `, ${mod}` : mod].filter(Boolean).join(' ').replace(' ,', ',');
+    }
+    if (!label || /^[\d./ ]+$/.test(label)) continue;
+    // drop size notes in parentheses ("medium (3\" dia)" → "medium") and tidy spacing
+    label = label.replace(/\s*\([^)]*\)/g, '').replace(/\bNLEA serving\b/i, 'serving').replace(/\s+/g, ' ').replace(/\s+,/g, ',').trim();
+    if (!/^[\d½¼¾]/.test(label)) label = `1 ${label}`;
+    if (!out.some((o) => o.label === label)) out.push({ label, grams: g, amount: Number(p.amount) || 1 });
+  }
+  return out;
+}
+// Which measure counts as "one standard serving": a whole item first (one medium apple,
+// one large egg, one slice), then the FDA reference serving, then cups and spoons.
+const WHOLE = /\b(egg|fruit|slice|piece|each|item|whole|patty|link|fillet|breast|thigh|drumstick|wing|bar|cookie|muffin|bagel|tortilla|banana|apple|orange|pear|peach|stalk|spear|clove|leaf|pod|cracker|bun|roll|biscuit|pancake|waffle|sausage|frank|chop|steak|potato|tomato|carrot|onion|pepper|avocado)s?\b/i;
+function rank(label: string, title: string): number {
+  const l = label.toLowerCase();
+  const spoon = /\b(cup|tbsp|tablespoon|tsp|teaspoon|fl oz)\b/.test(l);
+  if (!spoon && /egg/i.test(title) && /\blarge\b/.test(l) && !/extra|jumbo/.test(l)) return 0; // US nutrition data uses large eggs
+  if (spoon) return 5;
+  if (/\bmedium\b/.test(l)) return 1;
+  if (/^1 serving$/.test(l)) return 2;
+  if (/\blarge\b/.test(l) && !/extra|jumbo/.test(l)) return 3;
+  if (WHOLE.test(l)) return 4;
+  if (/\b(cup|tbsp|tablespoon|tsp|teaspoon|fl oz)\b/.test(l)) return 5;
+  if (/\b(small|extra large|jumbo)\b/.test(l)) return 6;
+  if (/\b(oz|lb|pound|package|container)\b/.test(l)) return 8;
+  return 7;
+}
+export function rankedPortions(d: any): { label: string; grams: number; amount: number }[] {
+  const t = String(d.description || '');
+  return portionsOf(d).map((p, i) => ({ p, r: rank(p.label, t) * 100 + (p.amount === 1 ? 0 : 50) + i })).sort((a, b) => a.r - b.r).map((x) => x.p);
+}
+
 function servingInfo(d: any): { grams: number; label: string } {
   if (d.servingSize && /^(g|ml|grm|mlt)$/i.test(d.servingSizeUnit || '')) {
     const u = /^(ml|mlt)$/i.test(d.servingSizeUnit) ? 'ml' : 'g';
     return { grams: d.servingSize, label: d.householdServingFullText ? `${d.householdServingFullText} (${Math.round(d.servingSize)} ${u})` : `${Math.round(d.servingSize)} ${u}` };
   }
+  const best = rankedPortions(d)[0];
+  if (best) return { grams: best.grams, label: `${best.label} (${Math.round(best.grams)} g)` };
   return { grams: 100, label: '100 g' };
 }
 
@@ -46,6 +96,7 @@ export function toFood(d: any, source = 'USDA FoodData Central'): Food {
     micros, pts: Object.fromEntries(PILLARS.map((p) => [p, 0])) as any, safety: -1, flags: [], ok: d.ingredients ? String(d.ingredients).split(/,\s*/).slice(0, 8).map(titleCase) : [],
     compounds: {} as any, origin: 'usda',
     ingredients: d.ingredients || undefined, category: d.brandedFoodCategory || d.foodCategory?.description || undefined, servingGrams: grams,
+    portions: d.servingSize ? undefined : rankedPortions(d).slice(0, 6).map(({ label, grams }) => ({ label, grams })),
   };
 }
 
