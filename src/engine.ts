@@ -1,5 +1,6 @@
 // Pure functions: everything the Figma prototype faked with variables.
 import { retention } from './retention';
+import { pillarScores } from './scoring';
 import { FOODS, getFood, MICROS, MICRO_DV, MICRO_DEC, MICRO_UNIT, PILLARS, Pillar, microNum, PRODUCT_IDS, Food } from './data/foods';
 
 export type Meal = 'Breakfast' | 'Lunch' | 'Snack' | 'Dinner';
@@ -42,12 +43,12 @@ export function totals(day: DayLog): Totals {
     t.kcal += f.kcal * s; t.protein += f.protein * s; t.carbs += f.carbs * s; t.fat += f.fat * s; t.fiber += f.fiber * s;
     const ret = retention(f, e.prep); // cooking losses (USDA retention factors)
     microNum(f).forEach((v, i) => (t.micros[i] += v * s * (ret ? ret[i] : 1)));
-    for (const p of PILLARS) t.scores[p] += (f.pts[p] || 0) * s;
     if (f.safety >= 0) { safetyW += f.kcal * s * f.safety; safetyK += f.kcal * s; }
     t.meals[e.meal] += f.kcal * s;
     t.count += 1;
   }
-  for (const p of PILLARS) t.scores[p] = Math.min(100, Math.round(t.scores[p]));
+  // Pillar scores come from the day's summed compound amounts, so each compound stops counting at its daily amount
+  t.scores = pillarScores(day.entries.map((e) => ({ food: getFood(e.foodId)!, servings: e.servings })).filter((x) => x.food));
   t.safety = safetyK > 0 ? Math.round(safetyW / safetyK) : null;
   t.kcal = Math.round(t.kcal);
   return t;
@@ -86,7 +87,7 @@ export function gaps(t: Totals, targets: Targets, limit = 5): Gap[] {
   // Vitamin D and B12 etc. fully met drop out; skip micros that are nearly impossible from food alone? keep all.
   return out.filter((g) => g.pct < 1).sort((a, b) => a.pct - b.pct).slice(0, limit);
 }
-const pillarLabel = (p: Pillar) => ({ Gut: 'Gut Health', Heart: 'Heart & Metabolism', Inflammation: 'Inflammation & Defense', Brain: 'Brain & Energy', Repair: 'Cellular Repair', Eyes: 'Eyes & Skin' }[p]);
+export const pillarLabel = (p: Pillar) => ({ Gut: 'Gut Health', Heart: 'Heart & Metabolism', Inflammation: 'Inflammation & Defense', Brain: 'Brain & Energy', Repair: 'Cellular Repair', Eyes: 'Eyes & Skin' }[p]);
 
 export function fmtGap(g: Gap) {
   const left = Math.max(0, g.target - g.have);
@@ -104,7 +105,7 @@ export function foodsFor(g: Gap): { food: Food; caption: string }[] {
   const scored = prods.map((f) => {
     if (g.kind === 'micro') { const v = microNum(f)[g.index!]; return { f, v, cap: `+${fmtMicro(g.index!, v)}` }; }
     if (g.kind === 'fiber') return { f, v: f.fiber, cap: `+${f.fiber} g` };
-    const v = f.pts[g.key as Pillar]; const lvl = v >= 20 ? 'High' : v >= 8 ? 'Moderate' : 'Low';
+    const v = f.pts[g.key as Pillar]; const lvl = v >= 12 ? 'High' : v >= 5 ? 'Moderate' : 'Low';
     const comp = (f.compounds[g.key as Pillar] || []).find((c) => c[1] !== 'None');
     return { f, v, cap: `${lvl} ${comp ? comp[0].toLowerCase() : ''}`.trim() };
   });

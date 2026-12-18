@@ -4,7 +4,7 @@ import { useLocalSearchParams, router } from 'expo-router';
 import { getCompound } from '../../src/data/compounds';
 import { getFood, Level } from '../../src/data/foods';
 import { estimateAmount, Confidence } from '../../src/estimate';
-import { scoreCompounds, HIGH } from '../../src/scoring';
+import { scoreCompounds, HIGH, REF } from '../../src/scoring';
 import { Screen, Section, Tx, Button, Bar } from '../../src/ui';
 import { C } from '../../src/theme';
 
@@ -26,7 +26,7 @@ export default function CompoundPage() {
           <Section label="Level" />
           <Tx s="value" style={{ paddingTop: 12 }}>{lvl}</Tx>
           <Bar pct={W[lvl]} style={{ marginTop: 14 }} />
-          <Tx s="desc" style={{ marginTop: 14 }}>{sc?.fromAmount && HIGH[name!] ? `Based on the amount in one serving. High is ${HIGH[name!].label} or more, Moderate is at least a third of that, and Low is anything less.` : 'Based on the food’s ingredients, since there isn’t amount data for this compound.'}</Tx>
+          <Tx s="desc" style={{ marginTop: 14 }}>{sc?.fromAmount && REF[name!] ? `Based on the amount in one serving compared with ${REF[name!].label} a day. High is ${HIGH[name!].label} or more per serving, Moderate is at least half of that, and Low is anything less.` : 'Based on the food’s ingredients, since there isn’t amount data for this compound.'}</Tx>
         </>
       ) : null}
       {e ? (
