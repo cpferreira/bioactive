@@ -70,6 +70,26 @@ type State = {
 
 const mealForNow = (): Meal => { const h = new Date().getHours(); return h < 11 ? 'Breakfast' : h < 15 ? 'Lunch' : h < 18 ? 'Snack' : 'Dinner'; };
 
+// The sample days earlier versions wrote on first launch, matched exactly (food, meal, time,
+// 1 serving; the watch workouts by type, length and calories). Anything the person logged stays.
+const SAMPLE_ENTRIES = new Set([
+  'greek-yogurt|Breakfast|08:10', 'blueberries|Breakfast|08:10', 'walnuts|Breakfast|08:10', 'salmon-bowl|Lunch|12:40', 'kefir|Snack|15:30',
+  'overnight-oats|Breakfast|08:00', 'banana|Breakfast|08:00', 'lentil-soup|Lunch|13:10', 'tofu-stirfry|Dinner|19:30', 'brown-rice|Dinner|19:30',
+]);
+const SAMPLE_ACTS = new Set(['Run|45|520|7:10 AM', 'Strength|50|310|6:30 PM']);
+export function removeSamples(days: Record<string, DayLog>): Record<string, DayLog> {
+  const out: Record<string, DayLog> = {};
+  for (const [k, d] of Object.entries(days)) {
+    const entries = d.entries.filter((e) => !(e.servings === 1 && SAMPLE_ENTRIES.has(`${e.foodId}|${e.meal}|${e.time}`)));
+    const activities = (d.activities ?? []).filter((a) => !(a.source === 'watch' && SAMPLE_ACTS.has(`${a.type}|${a.minutes}|${a.kcal}|${a.time}`)));
+    const hadSample = entries.length < d.entries.length;
+    const waterOz = hadSample && (d.waterOz === 40 || d.waterOz === 88) ? 0 : d.waterOz;
+    if (!entries.length && !activities.length && !waterOz) continue; // nothing of the person's left
+    out[k] = { ...d, entries, activities, waterOz };
+  }
+  return out;
+}
+
 export const useApp = create<State>()(
   persist(
     (set, get) => ({
@@ -130,22 +150,12 @@ export const useApp = create<State>()(
       },
       setProfile: (p) => set({ profile: { ...get().profile, ...p } }),
       finishOnboarding: () => set({ onboarded: true }),
-      seed: () => {
-        if (get().seeded) return;
-        const t = todayKey(), y = addDays(t, -1);
-        const E = (foodId: string, meal: Meal, time: string): Entry => ({ id: uid(), foodId, meal, time, servings: 1 });
-        set({
-          seeded: true,
-          days: {
-            [t]: { entries: [E('greek-yogurt', 'Breakfast', '08:10'), E('blueberries', 'Breakfast', '08:10'), E('walnuts', 'Breakfast', '08:10'), E('salmon-bowl', 'Lunch', '12:40'), E('kefir', 'Snack', '15:30')], waterOz: 40, activities: [{ id: uid(), type: 'Run', minutes: 45, intensity: 'Vigorous', kcal: 520, source: 'watch', time: '7:10 AM' }] },
-            [y]: { entries: [E('overnight-oats', 'Breakfast', '08:00'), E('banana', 'Breakfast', '08:00'), E('lentil-soup', 'Lunch', '13:10'), E('tofu-stirfry', 'Dinner', '19:30'), E('brown-rice', 'Dinner', '19:30')], waterOz: 88, activities: [{ id: uid(), type: 'Strength', minutes: 50, intensity: 'Moderate', kcal: 310, source: 'watch', time: '6:30 PM' }] },
-          },
-        });
-      },
+      // New users start empty: no sample foods, water or workouts. Kept as a no-op so callers don't change.
+      seed: () => { if (!get().seeded) set({ seeded: true }); },
     }),
     {
       name: 'bioactive-v1',
-      version: 4,
+      version: 5,
       migrate: (s: any, v) => {
         if (v < 2 && s) {
           const t = s.targets ?? DEFAULT_TARGETS; const k = t.kcal || 2000;
@@ -154,6 +164,7 @@ export const useApp = create<State>()(
           s.prefs = { syncActivity: true, exerciseKcal: false, ...s.prefs };
         }
         if (v < 3 && s) s.exercise = { ...DEFAULT_EXERCISE };
+        if (v < 5 && s?.days) s.days = removeSamples(s.days);
         if (v < 4 && s?.exercise && s.exercise.split?.protein === 33 && s.exercise.split?.carbs === 34) s.exercise.split = null; // old even default → follow macro split
         return s;
       },
