@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { DayLog, Entry, Meal, Activity, Targets, DEFAULT_TARGETS, DEFAULT_SPLIT, Split, gramsFrom, emptyDay, uid, nowTime } from './engine';
+import { DayLog, Entry, Meal, Activity, Targets, DEFAULT_TARGETS, DEFAULT_SPLIT, Split, gramsFrom, emptyDay, uid, nowTime, ExercisePlan, DEFAULT_EXERCISE } from './engine';
 import { registerFood, Food, FOODS, MICROS, MICRO_UNIT, PILLARS } from './data/foods';
 import { deriveFood, deriveAndRegister } from './scoring';
 
@@ -24,6 +24,7 @@ type State = {
   mealSel: Meal;
   targets: Targets;
   split: Split;
+  exercise: ExercisePlan;
   prefs: Prefs;
   logDay: string | null; // day the current search/quick-log session adds to
   list: Record<string, boolean>; // shopping list
@@ -44,6 +45,7 @@ type State = {
   addFood: (foodId: string, opts: LogOpts, dayK?: string) => void;
   setLogDay: (k: string | null) => void;
   setSplit: (sp: Split) => void;
+  setExercise: (ex: ExercisePlan) => void;
   setSynced: (k: string, acts: Activity[], steps?: number) => void;
   isAdded: (foodId: string, dayK?: string) => boolean;
   removeEntry: (entryId: string, dayK?: string) => void;
@@ -71,7 +73,7 @@ const mealForNow = (): Meal => { const h = new Date().getHours(); return h < 11 
 export const useApp = create<State>()(
   persist(
     (set, get) => ({
-      days: {}, day: todayKey(), mealSel: mealForNow(), targets: DEFAULT_TARGETS, split: DEFAULT_SPLIT, logDay: null,
+      days: {}, day: todayKey(), mealSel: mealForNow(), targets: DEFAULT_TARGETS, split: DEFAULT_SPLIT, exercise: DEFAULT_EXERCISE, logDay: null,
       prefs: { recs: true, reminders: true, metric: false, watch: true, syncActivity: true, exerciseKcal: false }, list: {}, devices: {}, customFoods: {}, favorites: {}, stamps: {},
       pendingLog: false, logPulse: 0, seeded: false, profile: {}, onboarded: false,
       getDay: (k) => get().days[k ?? get().day] ?? emptyDay(),
@@ -94,6 +96,7 @@ export const useApp = create<State>()(
         set({ days: { ...get().days, [key]: d }, pendingLog: get().pendingLog || get().logDay !== null, mealSel: o.meal });
       },
       setLogDay: (k) => set({ logDay: k }),
+      setExercise: (ex) => set({ exercise: ex }),
       setSplit: (sp) => set({ split: sp, targets: { ...get().targets, ...gramsFrom(get().targets.kcal, sp) } }),
       setSynced: (k, acts, steps) => { const d = { ...(get().days[k] ?? emptyDay()) }; d.activities = [...d.activities.filter((a) => a.source !== 'watch'), ...acts]; if (steps != null) d.steps = steps; set({ days: { ...get().days, [k]: d } }); },
       updateEntry: (id, patch, k) => { const key = k ?? get().day; const d = { ...(get().days[key] ?? emptyDay()) }; d.entries = d.entries.map((e) => (e.id === id ? { ...e, ...patch } : e)); set({ days: { ...get().days, [key]: d } }); },
@@ -142,7 +145,7 @@ export const useApp = create<State>()(
     }),
     {
       name: 'bioactive-v1',
-      version: 2,
+      version: 3,
       migrate: (s: any, v) => {
         if (v < 2 && s) {
           const t = s.targets ?? DEFAULT_TARGETS; const k = t.kcal || 2000;
@@ -150,10 +153,11 @@ export const useApp = create<State>()(
           s.split = { protein: p, fat: f, carbs: 100 - p - f };
           s.prefs = { syncActivity: true, exerciseKcal: false, ...s.prefs };
         }
+        if (v < 3 && s) s.exercise = { ...DEFAULT_EXERCISE };
         return s;
       },
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: (s) => ({ days: s.days, targets: s.targets, split: s.split, prefs: s.prefs, list: s.list, devices: s.devices, customFoods: s.customFoods, favorites: s.favorites, stamps: s.stamps, seeded: s.seeded, profile: s.profile, onboarded: s.onboarded }),
+      partialize: (s) => ({ days: s.days, targets: s.targets, split: s.split, exercise: s.exercise, prefs: s.prefs, list: s.list, devices: s.devices, customFoods: s.customFoods, favorites: s.favorites, stamps: s.stamps, seeded: s.seeded, profile: s.profile, onboarded: s.onboarded }),
       onRehydrateStorage: () => (s) => { if (s) Object.values(s.customFoods || {}).forEach(deriveAndRegister); },
     },
   ),

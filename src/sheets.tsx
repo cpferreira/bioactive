@@ -4,9 +4,9 @@ import { create } from 'zustand';
 import { router } from 'expo-router';
 import { useApp, todayKey, relLabel, fmtDate, dayKey } from './store';
 import { goToDay, smart } from './motion';
-import { Sheet, SheetTop, Tx, Chevron, Button, Chips, Stepper, Wheel } from './ui';
+import { Sheet, SheetTop, SheetScroll, Tx, Chevron, Button, Chips, Stepper, Wheel, Switch } from './ui';
 import { C, F } from './theme';
-import { MEALS, Meal, TARGET_RANGE, comma, gramsFrom, Split } from './engine';
+import { MEALS, Meal, TARGET_RANGE, comma, gramsFrom, Split, EVEN_SPLIT } from './engine';
 import { getFood } from './data/foods';
 import { unitsFor, servingGrams, round, fmtAmount, Unit } from './units';
 import { prepsFor, retention } from './retention';
@@ -18,7 +18,7 @@ function retentionNote(f: any, prep: string) {
   return `${prep} keeps about ${c}% of the vitamin C and ${fo}% of the folate (USDA retention factors).`;
 }
 
-type SheetName = 'quick' | 'water' | 'activity' | 'kcal' | 'split' | 'fiber' | 'food' | 'report' | 'calendar' | 'foodMenu' | 'gapsInfo' | 'copy' | 'quickAdd' | null;
+type SheetName = 'quick' | 'water' | 'activity' | 'kcal' | 'split' | 'exercise' | 'fiber' | 'food' | 'report' | 'calendar' | 'foodMenu' | 'gapsInfo' | 'copy' | 'quickAdd' | null;
 type Opts = { day?: string; foodId?: string; entryId?: string; meal?: Meal; onPick?: (k: string) => void; pickLabel?: string };
 export const useSheets = create<{ open: SheetName; day: string; foodId?: string; entryId?: string; meal?: Meal; onPick?: (k: string) => void; pickLabel?: string; show: (s: SheetName, o?: Opts) => void }>((set) => ({
   open: null, day: todayKey(),
@@ -73,7 +73,7 @@ function LogFood() {
   };
   const btn = { width: 48, height: 56, borderWidth: 1, borderColor: C.line, alignItems: 'center' as const, justifyContent: 'center' as const };
   return (
-    <ScrollView keyboardShouldPersistTaps="handled">
+    <SheetScroll>
       <SheetTop label={entry ? `Edit · ${dayName(day)}` : `Add to ${dayName(day)}`} closeLabel="Cancel" onClose={close} />
       <Tx s="value" numberOfLines={2}>{f.title}</Tx>
       <Tx s="label" style={{ marginTop: 6 }}>1 serving · {f.serving}</Tx>
@@ -110,7 +110,7 @@ function LogFood() {
           <Pressable onPress={() => { close(); setTimeout(() => router.push(`/food/${f.id}`), 10); }}><Tx s="label" style={{ color: C.ink }}>Food details →</Tx></Pressable>
         </View>
       ) : null}
-    </ScrollView>
+    </SheetScroll>
   );
 }
 
@@ -171,7 +171,7 @@ function ActivitySheet() {
     </View>
   );
   return (
-    <ScrollView keyboardShouldPersistTaps="handled">
+    <SheetScroll>
       <SheetTop label={`Add activity · ${dayName(day)}`} closeLabel="Cancel" onClose={close} />
       <Tx s="value">Log a workout</Tx>
       <Dd label="Type" value={type} onPress={() => setOpen(open === 'type' ? null : 'type')} />
@@ -196,7 +196,7 @@ function ActivitySheet() {
         if (h * 60 + m === 0) return;
         useApp.getState().addActivity({ type, minutes: h * 60 + m, intensity, kcal: kcal ? Math.round(+kcal) : undefined }, day); close();
       }} />
-    </ScrollView>
+    </SheetScroll>
   );
 }
 
@@ -216,29 +216,70 @@ function Calories() {
 }
 
 const PCTS = Array.from({ length: 76 }, (_, i) => i + 5); // 5–80 %
-function MacroSplit() {
-  const kcal = useApp((s) => s.targets.kcal); const cur = useApp((s) => s.split);
-  const [sp, setSp] = useState<Split>(cur);
+// Protein · carbs · fat wheels (% of calories), shared by the macro split and exercise sheets
+function SplitWheels({ sp, setSp, kcal }: { sp: Split; setSp: (s: Split) => void; kcal: number }) {
   const total = sp.protein + sp.carbs + sp.fat; const g = gramsFrom(kcal, sp);
-  const col = (k: keyof Split, label: string, grams: number) => (
+  const col = (k: keyof Split, label: string) => (
     <View style={{ alignItems: 'center' }}>
       <Tx s="label">{label}</Tx>
       <Wheel values={PCTS} value={sp[k]} onChange={(v) => setSp({ ...sp, [k]: v })} format={(v) => `${v}%`} />
-      <Tx s="smallValue" style={{ marginTop: 8 }}>{grams} g</Tx>
+      <Tx s="smallValue" style={{ marginTop: 8 }}>{g[k]} g</Tx>
     </View>
   );
   return (
     <>
-      <SheetTop label="Macro split" closeLabel="Cancel" onClose={close} />
-      <Tx s="value">Of {comma(kcal)} kcal</Tx>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 20 }}>
-        {col('protein', 'Protein', g.protein)}{col('carbs', 'Carbs', g.carbs)}{col('fat', 'Fat', g.fat)}
-      </View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 20 }}>{col('protein', 'Protein')}{col('carbs', 'Carbs')}{col('fat', 'Fat')}</View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 20 }}>
         <Tx s="label">Total</Tx><Tx s="label" style={{ color: total === 100 ? C.ink : C.accent }}>{total}%{total === 100 ? '' : ` · must equal 100%`}</Tx>
       </View>
-      <Button label="Save" style={{ opacity: total === 100 ? 1 : 0.35 }} onPress={() => { if (total !== 100) return; useApp.getState().setSplit(sp); close(); }} />
     </>
+  );
+}
+const sum = (sp: Split) => sp.protein + sp.carbs + sp.fat;
+
+function MacroSplit() {
+  const kcal = useApp((s) => s.targets.kcal); const cur = useApp((s) => s.split);
+  const [sp, setSp] = useState<Split>(cur); const ok = sum(sp) === 100;
+  return (
+    <SheetScroll>
+      <SheetTop label="Macro split" closeLabel="Cancel" onClose={close} />
+      <Tx s="value">Of {comma(kcal)} kcal</Tx>
+      <SplitWheels sp={sp} setSp={setSp} kcal={kcal} />
+      <Button label="Save" style={{ opacity: ok ? 1 : 0.35 }} onPress={() => { if (!ok) return; useApp.getState().setSplit(sp); close(); }} />
+    </SheetScroll>
+  );
+}
+
+// Exercise the calorie goal already expects; only workouts beyond it add calories, split by the wheels
+function Exercise() {
+  const cur = useApp((s) => s.exercise); const on0 = useApp((s) => s.prefs.exerciseKcal);
+  const [on, setOn] = useState(on0); const [planned, setPlanned] = useState(cur.planned); const [sp, setSp] = useState<Split>(cur.split);
+  const ok = sum(sp) === 100; const ex = 300; // worked example: 300 kcal beyond the plan
+  return (
+    <SheetScroll>
+      <SheetTop label="Daily targets" closeLabel="Cancel" onClose={close} />
+      <Tx s="value">Exercise calories</Tx>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 16 }}>
+        <View style={{ flex: 1 }}><Tx s="row">Add extra exercise to the day</Tx><Tx s="desc">Raises that day’s calorie and macro goals</Tx></View>
+        <Switch on={on} onChange={setOn} />
+      </View>
+      {on ? (
+        <>
+          <Tx s="row" style={{ marginTop: 24 }}>Exercise already in your goal</Tx>
+          <Tx s="desc" style={{ marginBottom: 12 }}>If your calorie goal already counts a daily workout, enter what it burns. Only exercise beyond this adds calories.</Tx>
+          <Stepper label={`${comma(planned)} kcal`} onMinus={() => setPlanned(Math.max(0, planned - 50))} onPlus={() => setPlanned(Math.min(3000, planned + 50))} />
+          <Tx s="row" style={{ marginTop: 24 }}>Extra calories go to</Tx>
+          <Tx s="desc">Grams shown for {ex} kcal of extra exercise.</Tx>
+          <SplitWheels sp={sp} setSp={setSp} kcal={ex} />
+          <Pressable onPress={() => setSp(EVEN_SPLIT)} style={{ paddingTop: 12 }}><Tx s="label" style={{ color: C.ink }}>Reset to even</Tx></Pressable>
+          <Tx s="desc" style={{ marginTop: 16 }}>Example: log a {comma(planned + ex)} kcal workout and the day’s goal rises by {ex} kcal.</Tx>
+        </>
+      ) : null}
+      <Button label="Save" style={{ opacity: !on || ok ? 1 : 0.35 }} onPress={() => {
+        if (on && !ok) return;
+        const st = useApp.getState(); st.setPref('exerciseKcal', on); if (on) st.setExercise({ planned, split: sp }); close();
+      }} />
+    </SheetScroll>
   );
 }
 
@@ -276,7 +317,7 @@ function Report() {
     } catch { setState('error'); setMsg('Couldn’t send the report. Check your connection and try again.'); }
   };
   return (
-    <ScrollView keyboardShouldPersistTaps="handled">
+    <SheetScroll>
       <SheetTop label="Report an issue" closeLabel="Cancel" onClose={close} />
       <Tx s="value" numberOfLines={2}>{f.title}</Tx>
       <Tx s="row" style={{ marginTop: 20 }}>What’s wrong?</Tx>
@@ -287,7 +328,7 @@ function Report() {
       {state === 'error' ? <Tx s="desc" style={{ marginTop: 12 }}>{msg}</Tx> : null}
       <Button label={state === 'sending' ? 'Sending…' : state === 'sent' ? 'Thanks, reported' : 'Send report'} onPress={() => { if (state === 'idle' || state === 'error') send(); }} />
       <Tx s="desc" style={{ marginTop: 12 }}>Want it fixed for you right away? Use “Edit a copy” to make your own corrected version.</Tx>
-    </ScrollView>
+    </SheetScroll>
   );
 }
 
@@ -300,7 +341,7 @@ function QuickAdd() {
   const fromMacros = Math.round(n(p) * 4 + n(c) * 4 + n(fat) * 9);
   const total = n(kcal) || fromMacros;
   return (
-    <ScrollView keyboardShouldPersistTaps="handled">
+    <SheetScroll>
       <SheetTop label={`Quick add · ${dayName(day)}`} closeLabel="Cancel" onClose={close} />
       <View style={{ borderBottomWidth: 1, borderColor: C.line, paddingVertical: 6 }}>
         <TextInput value={name} onChangeText={setName} placeholder="Name (optional), e.g. Restaurant lunch" placeholderTextColor={C.muted} style={{ color: C.ink, fontFamily: F.sansLight, fontSize: 15, paddingVertical: 6 }} />
@@ -314,7 +355,7 @@ function QuickAdd() {
       <Chips items={MEALS} value={meal} onChange={setMeal} />
       <Button label={total ? `Add ${comma(total)} kcal` : 'Add'} onPress={() => { if (!total) return; useApp.getState().quickAdd({ name, kcal: total, protein: n(p), carbs: n(c), fat: n(fat), meal }, day); close(); }} />
       <Tx s="desc" style={{ marginTop: 12 }}>Quick adds count toward calories and macros only; they don’t add compounds or health points.</Tx>
-    </ScrollView>
+    </SheetScroll>
   );
 }
 
@@ -421,7 +462,7 @@ function FoodMenu() {
 function GapsInfo() {
   const P = ({ t }: { t: string }) => <Tx s="desc" style={{ marginTop: 10 }}>{t}</Tx>;
   return (
-    <ScrollView>
+    <SheetScroll>
       <SheetTop label="How gaps work" onClose={close} />
       <Tx s="value">What your gaps are based on</Tx>
       <P t="Gaps are the nutrients and health scores furthest from their targets. Plan picks the most useful day to measure them against:" />
@@ -435,12 +476,12 @@ function GapsInfo() {
       <P t="Exactly what you logged that day." />
       <Tx s="row" style={{ marginTop: 16 }}>Targets</Tx>
       <P t="Micronutrients use the FDA daily values for adults, fiber uses your fiber target, and health scores aim for 100. Foods are suggested by how much of the gap one serving covers." />
-    </ScrollView>
+    </SheetScroll>
   );
 }
 
 export function Sheets() {
   const open = useSheets((s) => s.open);
-  const body = open === 'quick' ? <QuickLog /> : open === 'water' ? <Water /> : open === 'activity' ? <ActivitySheet /> : open === 'kcal' ? <Calories /> : open === 'split' ? <MacroSplit /> : open === 'fiber' ? <Fiber /> : open === 'food' ? <LogFood key={`${useSheets.getState().foodId}-${useSheets.getState().entryId ?? ''}`} /> : open === 'report' ? <Report key={useSheets.getState().foodId} /> : open === 'calendar' ? <Calendar /> : open === 'foodMenu' ? <FoodMenu /> : open === 'gapsInfo' ? <GapsInfo /> : open === 'copy' ? <CopySheet /> : open === 'quickAdd' ? <QuickAdd /> : null;
+  const body = open === 'quick' ? <QuickLog /> : open === 'water' ? <Water /> : open === 'activity' ? <ActivitySheet /> : open === 'kcal' ? <Calories /> : open === 'split' ? <MacroSplit /> : open === 'exercise' ? <Exercise /> : open === 'fiber' ? <Fiber /> : open === 'food' ? <LogFood key={`${useSheets.getState().foodId}-${useSheets.getState().entryId ?? ''}`} /> : open === 'report' ? <Report key={useSheets.getState().foodId} /> : open === 'calendar' ? <Calendar /> : open === 'foodMenu' ? <FoodMenu /> : open === 'gapsInfo' ? <GapsInfo /> : open === 'copy' ? <CopySheet /> : open === 'quickAdd' ? <QuickAdd /> : null;
   return <Sheet visible={open !== null} onClose={() => { if (open === 'quick') useApp.getState().finishLogging(); close(); }}>{body}</Sheet>;
 }

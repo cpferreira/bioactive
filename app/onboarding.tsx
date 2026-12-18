@@ -51,9 +51,11 @@ export default function Onboarding() {
   const weightKg = metric ? Number(wt) || 0 : (Number(wt) || 0) * 0.4536;
   const profile: Profile = { name: name.trim() || undefined, sex, age: Number(age) || undefined, heightCm: heightCm || undefined, weightKg: weightKg || undefined, activity, goal };
   const s = suggestTargets(profile);
-  const finish = (apply: boolean) => {
+  const entered = !!(profile.name || profile.sex || profile.age || profile.heightCm || profile.weightKg);
+  // save = keep these details; skip = leave without saving anything new
+  const finish = (apply: boolean, save = true) => {
     const st = useApp.getState();
-    st.setProfile(profile);
+    if (save) st.setProfile(profile);
     if (apply && s) { st.setTarget('kcal', s.kcal); st.setTarget('fiber', s.fiber); }
     st.finishOnboarding();
     if (edit) router.back(); else router.replace('/');
@@ -66,7 +68,7 @@ export default function Onboarding() {
         <TextInput value={name} onChangeText={setName} placeholder="First name (optional)" placeholderTextColor={C.muted} style={{ color: C.ink, fontFamily: F.sansLight, fontSize: 15, paddingVertical: 6 }} />
       </View>
       <Tx s="row" style={{ marginTop: 16 }}>Sex</Tx>
-      <Tx s="desc">Used only in the calorie equation.</Tx>
+      <Tx s="desc">Only used to calculate your calorie target.</Tx>
       <Chips items={['Female', 'Male']} value={sex ?? ''} onChange={(v: string) => setSex(v as Profile['sex'])} />
       <Num label="Age" value={age} onChange={setAge} unit="yr" />
       {metric ? <Num label="Height" value={cm} onChange={setCm} unit="cm" /> : (
@@ -92,10 +94,16 @@ export default function Onboarding() {
             <View><Tx s="value">{s.fiber} g</Tx><Tx s="caption">fiber a day</Tx></View>
           </View>
           <Tx s="desc" style={{ marginTop: 12 }}>Resting energy {comma(s.rest)} kcal (Mifflin–St Jeor equation) × your activity level{goal !== 'Maintain' ? `, ${goal === 'Lose' ? 'minus 500' : 'plus 300'} kcal for your goal` : ''}. Fiber is 14 g per 1,000 kcal, from the Dietary Guidelines for Americans. Protein, carbs and fat follow your macro split.</Tx>
-          <Button label="Use these targets" onPress={() => finish(true)} />
+          <Button label="Save and use these targets" onPress={() => finish(true)} />
+          <Pressable onPress={() => finish(false)} style={{ paddingTop: 20, alignItems: 'center' }}><Tx s="label" style={{ color: C.ink }}>Save, keep current targets</Tx></Pressable>
         </>
-      ) : <Tx s="desc" style={{ marginTop: 20 }}>Fill in sex, age, height and weight to see suggested targets.</Tx>}
-      <Pressable onPress={() => finish(false)} style={{ paddingVertical: 20, alignItems: 'center' }}><Tx s="label">{edit ? 'Save without changing targets' : 'Skip for now'}</Tx></Pressable>
+      ) : (
+        <>
+          <Tx s="desc" style={{ marginTop: 20 }}>Fill in sex, age, height and weight to see suggested targets.</Tx>
+          <Button label="Save" style={{ opacity: entered || edit ? 1 : 0.35 }} onPress={() => { if (entered || edit) finish(false); }} />
+        </>
+      )}
+      {!edit ? <Pressable onPress={() => finish(false, false)} style={{ paddingVertical: 20, alignItems: 'center' }}><Tx s="label">Skip for now</Tx></Pressable> : <View style={{ height: 24 }} />}
       {!edit ? (
         <>
           <Tx s="desc">{DISCLAIMER}</Tx>

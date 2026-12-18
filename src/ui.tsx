@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { View, Text, Pressable, ScrollView, Animated, Easing, StyleSheet, ViewStyle, TextStyle, Dimensions, PanResponder, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, Pressable, ScrollView, Animated, Easing, StyleSheet, ViewStyle, TextStyle, Dimensions, PanResponder, Platform, Keyboard, TextInput } from 'react-native';
 import Svg, { Path, Circle, Line } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -53,7 +53,7 @@ export const Title = ({ children, sub }: { children: React.ReactNode; sub?: stri
 export const Section = ({ label, right, onRight, first }: { label: string; right?: string; onRight?: () => void; first?: boolean }) => (
   <View style={{ paddingTop: first ? 24 : S.sectionGap }}>
     <View style={{ height: 1, backgroundColor: C.line, marginHorizontal: -S.pad }} />
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingTop: 12, paddingBottom: 4 }}>
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingTop: 12 }}>
       <Tx s="label">{label}</Tx>
       {right ? (onRight ? <Pressable onPress={onRight}><Tx s="label" style={{ color: C.ink }}>{right}</Tx></Pressable> : <Tx s="label">{right}</Tx>) : null}
     </View>
@@ -83,11 +83,13 @@ function useGlide(target: number) {
 }
 
 export const Bar = ({ pct, style }: { pct: number; style?: ViewStyle }) => {
-  const w = useGlide(Math.max(0, Math.min(1, pct)));
+  const target = Math.max(0, Math.min(1, pct));
+  const w = useRef(new Animated.Value(target)).current;
+  useEffect(() => { Animated.timing(w, { toValue: target, duration: DURATION, easing: EASE, useNativeDriver: true }).start(); }, [target]);
   return (
-    <View style={[{ height: 2, marginTop: 10 }, style]}>
+    <View style={[{ height: 2, marginTop: 10, overflow: 'hidden' }, style]}>
       <View style={{ position: 'absolute', left: 0, right: 0, top: 0.5, borderTopWidth: 1, borderColor: C.muted, borderStyle: 'dashed', opacity: 0.6 }} />
-      <Animated.View style={{ height: 2, width: w.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }), backgroundColor: C.accent }} />
+      <Animated.View style={{ height: 2, width: '100%', backgroundColor: C.accent, transformOrigin: 'left', transform: [{ scaleX: w }] }} />
     </View>
   );
 };
@@ -168,6 +170,7 @@ export function Sheet({ visible, onClose, children }: { visible: boolean; onClos
   const [mounted, setMounted] = React.useState(visible);
   const last = useRef<React.ReactNode>(children);
   if (visible) last.current = children; // keep the content on screen while it slides away
+  const kb = useKeyboardHeight();
   useEffect(() => {
     a.stopAnimation();
     if (visible) { setMounted(true); Animated.timing(a, { toValue: 1, duration: 450, easing: Easing.bezier(0.32, 0.72, 0, 1), useNativeDriver: true }).start(); }
@@ -180,12 +183,51 @@ export function Sheet({ visible, onClose, children }: { visible: boolean; onClos
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: C.scrim, opacity: a }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
       </Animated.View>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }} pointerEvents="box-none">
-        <Animated.View style={{ maxHeight: H - ins.top - 24, backgroundColor: C.bg, borderTopWidth: 1, borderColor: C.line, paddingHorizontal: S.pad, paddingTop: 20, paddingBottom: ins.bottom + 24, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [H, 0] }) }] }}>
+      <View style={{ position: 'absolute', left: 0, right: 0, bottom: kb }} pointerEvents="box-none">
+        <Animated.View style={{ maxHeight: H - ins.top - 24 - kb, backgroundColor: C.bg, borderTopWidth: 1, borderColor: C.line, paddingHorizontal: S.pad, paddingTop: 20, paddingBottom: kb ? 16 : ins.bottom + 24, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [H, 0] }) }] }}>
           {last.current}
         </Animated.View>
-      </KeyboardAvoidingView>
+      </View>
     </View>
+  );
+}
+
+// ---------- keyboard ----------
+// iOS: the sheet rests on the keyboard and shrinks to the space above it (the window itself
+// doesn't resize). Android resizes the window, so nothing extra is needed there.
+function useKeyboardHeight() {
+  const [h, setH] = React.useState(0);
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    const show = Keyboard.addListener('keyboardWillShow', (e) => { Keyboard.scheduleLayoutAnimation(e); setH(e.endCoordinates.height); setTimeout(revealFocused, (e.duration || 250) + 40); });
+    const hide = Keyboard.addListener('keyboardWillHide', (e) => { Keyboard.scheduleLayoutAnimation(e); setH(0); });
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  return h;
+}
+
+// Scroll area for sheets. When the keyboard opens, the field being typed in is scrolled
+// just into view (to the bottom of the visible area), never up to the top of the screen.
+const sheetScroll: { ref: any; y: number; h: number } = { ref: null, y: 0, h: 0 };
+function revealFocused() {
+  const sv = sheetScroll.ref; const input: any = (TextInput as any).State?.currentlyFocusedInput?.();
+  if (!sv || !input?.measureLayout) return;
+  try {
+    input.measureLayout((sv as any).getInnerViewRef?.() ?? sv, (_x: number, y: number, _w: number, h: number) => {
+      const bottom = sheetScroll.y + sheetScroll.h - 16;
+      if (y + h > bottom) sv.scrollTo({ y: y + h - sheetScroll.h + 16, animated: true });
+      else if (y < sheetScroll.y) sv.scrollTo({ y: Math.max(0, y - 16), animated: true });
+    }, () => {});
+  } catch {}
+}
+export function SheetScroll({ children }: { children: React.ReactNode }) {
+  const ref = useRef<any>(null);
+  useEffect(() => { sheetScroll.ref = ref.current; sheetScroll.y = 0; return () => { if (sheetScroll.ref === ref.current) sheetScroll.ref = null; }; }, []);
+  return (
+    <ScrollView ref={ref} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" scrollEventThrottle={32}
+      onLayout={(e) => (sheetScroll.h = e.nativeEvent.layout.height)} onScroll={(e) => (sheetScroll.y = e.nativeEvent.contentOffset.y)}>
+      {children}
+    </ScrollView>
   );
 }
 
@@ -196,8 +238,8 @@ export function DaySwap({ day, children }: { day: string; children: React.ReactN
   useEffect(() => {
     if (prev.current === day) return;
     prev.current = day;
-    op.setValue(0.25);
-    Animated.timing(op, { toValue: 1, duration: DURATION, easing: EASE, useNativeDriver: true }).start();
+    op.setValue(0.5);
+    Animated.timing(op, { toValue: 1, duration: 260, easing: EASE, useNativeDriver: true }).start();
   }, [day]);
   return <Animated.View style={{ opacity: op }}>{children}</Animated.View>;
 }
@@ -209,7 +251,7 @@ export function Collapser({ label, right, open, onToggle }: { label: string; rig
   return (
     <View style={{ paddingTop: S.sectionGap }}>
       <View style={{ height: 1, backgroundColor: C.line, marginHorizontal: -S.pad }} />
-      <Pressable onPress={onToggle} hitSlop={6} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 12, paddingBottom: 4 }}>
+      <Pressable onPress={onToggle} hitSlop={6} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 12 }}>
         <Tx s="label">{label}</Tx>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           {right ? <Tx s="label">{right}</Tx> : null}
@@ -245,9 +287,11 @@ export function SwipeRow({ children, onDelete, onPress }: { children: React.Reac
   })).current;
   return (
     <Animated.View style={{ overflow: 'hidden', maxHeight: h.interpolate({ inputRange: [0, 1], outputRange: [0, 200] }), opacity: h }}>
-      <Pressable onPress={remove} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: W, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' }}>
-        <Tx s="label" style={{ color: C.bg }}>Delete</Tx>
-      </Pressable>
+      <Animated.View style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: W, opacity: x.interpolate({ inputRange: [-2, 0], outputRange: [1, 0], extrapolate: 'clamp' }) }}>
+        <Pressable onPress={remove} style={{ flex: 1, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' }}>
+          <Tx s="label" style={{ color: C.bg }}>Delete</Tx>
+        </Pressable>
+      </Animated.View>
       <Animated.View style={{ backgroundColor: C.bg, transform: [{ translateX: x }] }} {...pan.panHandlers}>
         <Pressable disabled={!onPress} onPress={() => { if (moved.current) return; if (open.current) return close(); onPress?.(); }}>{children}</Pressable>
       </Animated.View>

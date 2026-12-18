@@ -18,8 +18,9 @@ export function smart(duration = DURATION) {
   });
 }
 
+// Changing day only crossfades the values (DaySwap, on the native thread). A layout
+// animation here would run on every mounted screen at once and made day changes stutter.
 export function goToDay(k: string) {
   if (k === useApp.getState().day) return;
-  smart();
   useApp.getState().setDay(k);
 }

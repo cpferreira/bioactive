@@ -19,11 +19,11 @@ export function DayHeader() {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 4 }}>
       <View style={{ width: 36 }} />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Pressable hitSlop={14} onPress={() => goToDay(addDays(day, -1))}><Chevron dir="left" color={C.muted} size={9} /></Pressable>
         <Pressable onPress={() => useSheets.getState().show('calendar')}>
           <DaySwap day={day}>
-            <View style={{ alignItems: 'center', width: 216 }}>
+            <View style={{ alignItems: 'center', maxWidth: 216 }}>
               <Tx s="title" fit>{label}</Tx>
               <Tx s="label" style={{ marginTop: 2 }}>{fmtDate(day)}</Tx>
             </View>
@@ -41,7 +41,8 @@ export default function Home() {
   const log = useApp((s) => s.days[day]) ?? emptyDay();
   const base = useApp((s) => s.targets); const split = useApp((s) => s.split);
   const prefs = useApp((s) => s.prefs);
-  const targets = useMemo(() => dayTargets(base, split, log, prefs.exerciseKcal), [base, split, log, prefs.exerciseKcal]);
+  const exercise = useApp((s) => s.exercise);
+  const targets = useMemo(() => dayTargets(base, split, log, prefs.exerciseKcal ? exercise : null), [base, split, log, prefs.exerciseKcal, exercise]);
   const t = useMemo(() => totals(log), [log]);
   const [mode, setMode] = useState<'Consumed' | 'Remaining'>('Consumed');
   const recs = useMemo(() => recommendations(log, t, prefs.metric), [log, t, prefs.metric]);
@@ -86,7 +87,7 @@ export default function Home() {
           );
         })}
       </View>
-      {targets.bonus ? <Tx s="desc" style={{ marginTop: 10 }}>Goal includes {comma(targets.bonus)} kcal from workouts</Tx> : null}
+      {targets.bonus ? <Tx s="desc" style={{ marginTop: 10 }}>Goal includes {comma(targets.bonus)} kcal from exercise beyond your plan</Tx> : null}
 
       <Section label="Micronutrients" right="% Daily value" />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>

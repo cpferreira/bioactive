@@ -1,17 +1,39 @@
 import React from 'react';
-import { View } from 'react-native';
+import { View, Pressable } from 'react-native';
 import { router } from 'expo-router';
 import { useApp } from '../src/store';
-import { comma } from '../src/engine';
+import { comma, Split } from '../src/engine';
 import { useSheets } from '../src/sheets';
-import { Screen, Title, Section, Row, Switch, Tx } from '../src/ui';
+import { Screen, Section, Row, Switch, Tx, Chevron } from '../src/ui';
 import { C } from '../src/theme';
 import { healthAvailable, connectHealth } from '../src/health';
 import { useAuth } from '../src/sync';
 import { DISCLAIMER } from '../src/legal';
 
+const MACROS: [keyof Split, string, number][] = [['protein', 'Protein', 0.9], ['carbs', 'Carbs', 0.55], ['fat', 'Fat', 0.25]];
+// One row: grams on the right, a bar split by share of calories, and the % under each part
+function MacroRow() {
+  const split = useApp((s) => s.split); const t = useApp((s) => s.targets);
+  const g = { protein: t.protein, carbs: t.carbs, fat: t.fat };
+  return (
+    <Pressable onPress={() => useSheets.getState().show('split')} style={{ paddingVertical: 16, borderBottomWidth: 1, borderColor: C.line }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Tx s="row" style={{ flex: 1 }}>Macros</Tx>
+        <Tx s="rowValue">{g.protein} · {g.carbs} · {g.fat} g</Tx>
+        <Chevron />
+      </View>
+      <View style={{ flexDirection: 'row', height: 4, marginTop: 12, gap: 2 }}>
+        {MACROS.map(([k, , o]) => <View key={k} style={{ flex: split[k], backgroundColor: C.accent, opacity: o }} />)}
+      </View>
+      <View style={{ flexDirection: 'row', marginTop: 8, gap: 2 }}>
+        {MACROS.map(([k, l]) => <Tx key={k} s="caption" numberOfLines={1} style={{ flex: split[k] }}>{l} {split[k]}%</Tx>)}
+      </View>
+    </Pressable>
+  );
+}
+
 export default function Profile() {
-  const targets = useApp((s) => s.targets); const split = useApp((s) => s.split); const prefs = useApp((s) => s.prefs); const devices = useApp((s) => s.devices);
+  const targets = useApp((s) => s.targets); const exercise = useApp((s) => s.exercise); const prefs = useApp((s) => s.prefs); const devices = useApp((s) => s.devices);
   const set = useApp.getState().setPref;
   const toggle = (k: keyof typeof prefs, label: string, caption: string, last = false) => (
     <Row title={label} caption={caption} right={<Switch on={prefs[k]} onChange={(v) => set(k, v)} />} divider={!last} />
@@ -23,8 +45,8 @@ export default function Profile() {
   return (
     <Screen>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, paddingTop: 8 }}>
-        <View style={{ width: 56, height: 56, borderRadius: 28, borderWidth: 1, borderColor: C.ink, alignItems: 'center', justifyContent: 'center' }}><Tx s="smallValue">{initials}</Tx></View>
-        <View><Tx s="value">{profileName || 'You'}</Tx><Tx s="label">{user ? 'Synced' : 'On this device'}</Tx></View>
+        <View style={{ width: 56, height: 56, borderRadius: 28, borderWidth: 1, borderColor: C.accent, alignItems: 'center', justifyContent: 'center' }}><Tx s="smallValue">{initials}</Tx></View>
+        <View><Tx s="value">{profileName || 'You'}</Tx>{user ? <Tx s="label">Synced</Tx> : null}</View>
       </View>
 
       <Section label="Account" />
@@ -34,17 +56,10 @@ export default function Profile() {
       <Row title="Age, height, weight, activity" caption="Used to suggest your calorie and fiber targets" chevron onPress={() => router.push({ pathname: '/onboarding', params: { edit: '1' } })} divider={false} />
 
       <Section label="Daily targets" />
-      <Row title="Calories" value={`${comma(targets.kcal)}`} caption={prefs.exerciseKcal ? 'Plus calories burned in workouts' : undefined} chevron onPress={() => show('kcal')} />
-      <Row title="Macro split" caption="Protein · Carbs · Fat" value={`${split.protein} / ${split.carbs} / ${split.fat}%`} chevron onPress={() => show('split')} />
-      <View style={{ flexDirection: 'row', borderBottomWidth: 1, borderColor: C.line }}>
-        {([['Protein', targets.protein], ['Carbs', targets.carbs], ['Fat', targets.fat]] as [string, number][]).map(([l, g], i) => (
-          <View key={l} style={{ flex: 1, paddingVertical: 14, borderLeftWidth: i ? 1 : 0, borderColor: C.line, alignItems: 'center' }}>
-            <Tx s="smallValue">{g} g</Tx><Tx s="caption" style={{ marginTop: 4 }}>{l}</Tx>
-          </View>
-        ))}
-      </View>
+      <Row title="Calories" value={`${comma(targets.kcal)}`} chevron onPress={() => show('kcal')} />
+      <MacroRow />
       <Row title="Fiber" value={`${targets.fiber} g`} chevron onPress={() => show('fiber')} />
-      {toggle('exerciseKcal', 'Add exercise calories', 'Raise the day’s calorie goal by what workouts burn', true)}
+      <Row title="Exercise calories" caption={prefs.exerciseKcal ? (exercise.planned ? `Workouts beyond ${comma(exercise.planned)} kcal add to the day` : 'Workouts add to the day') : 'Not added to the day’s goal'} value={prefs.exerciseKcal ? 'On' : 'Off'} chevron onPress={() => show('exercise')} divider={false} />
 
       <Section label="Preferences" />
       {toggle('recs', 'Recommendations', 'Show on the home page')}
