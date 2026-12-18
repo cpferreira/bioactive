@@ -44,7 +44,7 @@ function Row({ h, logDay }: { h: Hit; logDay: string }) {
     </View>
   );
 }
-const localHit = (f: Food): Hit => ({ id: f.id, title: f.title, sub: [f.origin === 'custom' ? 'Custom' : f.brand !== 'Typical product' ? f.brand : '', f.serving].filter(Boolean).join(' · '), kcal: f.kcal });
+const localHit = (f: Food): Hit => ({ id: f.id, title: f.title, sub: [f.recipe ? 'Recipe' : f.origin === 'custom' ? 'Custom' : f.brand !== 'Typical product' ? f.brand : '', f.serving].filter(Boolean).join(' · '), kcal: f.kcal });
 
 export default function Search() {
   const ins = useSafeAreaInsets();
@@ -90,7 +90,7 @@ export default function Search() {
     return out;
   }, [days]);
   const commonLocal = FOODS.filter((f) => !BUNDLED_MEALS.includes(f.id));
-  const customList = Object.values(custom).filter((f) => f.origin === 'custom');
+  const customList = Object.values(custom).filter((f) => f.origin === 'custom' && !f.quick);
 
   let local: Food[] = [];
   if (filter === 'Recents') local = recentIds.map(getFood).filter(matches) as Food[];
@@ -130,6 +130,11 @@ export default function Search() {
             <Tx s="label" style={{ color: C.ink }}>+ Create food</Tx><Chevron />
           </Pressable>
         ) : null}
+        {filter === 'Custom' ? (
+          <Pressable onPress={() => router.push('/recipe/new')} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 16, borderBottomWidth: 1, borderColor: C.line }}>
+            <Tx s="label" style={{ color: C.ink }}>+ Create recipe</Tx><Chevron />
+          </Pressable>
+        ) : null}
         <Section label={filter === 'All' && !ql ? 'Recent' : filter} right="kcal" />
         {local.map((f) => <Row key={f.id} h={localHit(f)} logDay={logDay} />)}
         {remoteFiltered.map((h) => <Row key={h.id} h={h} logDay={logDay} />)}
@@ -140,6 +145,9 @@ export default function Search() {
         </Pressable>
         <Pressable onPress={() => router.push('/food/new')} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 16 }}>
           <Tx s="row">Create a custom food</Tx><Chevron />
+        </Pressable>
+        <Pressable onPress={() => router.push('/recipe/new')} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 16, borderTopWidth: 1, borderColor: C.line }}>
+          <Tx s="row">Create a recipe</Tx><Chevron />
         </Pressable>
       </ScrollView>
     </View>

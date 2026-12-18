@@ -15,7 +15,7 @@ import { deriveFood } from './scoring';
 type Status = 'idle' | 'syncing' | 'synced' | 'error';
 export const useAuth = create<{ user: User | null; ready: boolean; status: Status; lastSync: number | null; error: string }>(() => ({ user: null, ready: false, status: 'idle', lastSync: null, error: '' }));
 
-const SETTINGS = ['targets', 'split', 'prefs', 'favorites', 'list', 'devices'] as const;
+const SETTINGS = ['targets', 'split', 'prefs', 'favorites', 'list', 'devices', 'profile', 'onboarded'] as const;
 type Doc = { v: 1; days: any; stamps: Record<string, number>; customFoods: any } & Record<(typeof SETTINGS)[number], any>;
 
 // ---------- change stamps ----------

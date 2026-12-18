@@ -18,11 +18,11 @@ function retentionNote(f: any, prep: string) {
   return `${prep} keeps about ${c}% of the vitamin C and ${fo}% of the folate (USDA retention factors).`;
 }
 
-type SheetName = 'quick' | 'water' | 'activity' | 'kcal' | 'split' | 'fiber' | 'food' | 'report' | 'calendar' | 'foodMenu' | 'gapsInfo' | null;
-type Opts = { day?: string; foodId?: string; entryId?: string };
-export const useSheets = create<{ open: SheetName; day: string; foodId?: string; entryId?: string; show: (s: SheetName, o?: Opts) => void }>((set) => ({
+type SheetName = 'quick' | 'water' | 'activity' | 'kcal' | 'split' | 'fiber' | 'food' | 'report' | 'calendar' | 'foodMenu' | 'gapsInfo' | 'copy' | 'quickAdd' | null;
+type Opts = { day?: string; foodId?: string; entryId?: string; meal?: Meal; onPick?: (k: string) => void; pickLabel?: string };
+export const useSheets = create<{ open: SheetName; day: string; foodId?: string; entryId?: string; meal?: Meal; onPick?: (k: string) => void; pickLabel?: string; show: (s: SheetName, o?: Opts) => void }>((set) => ({
   open: null, day: todayKey(),
-  show: (s, o) => set((st) => ({ open: s, day: o?.day ?? st.day, foodId: o?.foodId ?? st.foodId, entryId: s ? o?.entryId : st.entryId })),
+  show: (s, o) => set((st) => ({ open: s, day: o?.day ?? st.day, foodId: o?.foodId ?? st.foodId, entryId: s ? o?.entryId : st.entryId, meal: s ? o?.meal : st.meal, onPick: s ? o?.onPick : undefined, pickLabel: s ? o?.pickLabel : undefined })),
 }));
 const close = () => useSheets.getState().show(null);
 const dayName = (k: string) => relLabel(k) || fmtDate(k);
@@ -33,6 +33,7 @@ function QuickLog() {
   const rows: [string, () => void][] = [
     ['Search food', () => go('/search')],
     ['Scan barcode', () => go('/scan')],
+    ['Quick add calories', () => useSheets.getState().show('quickAdd', { day: todayKey() })],
     ['Add water', () => useSheets.getState().show('water', { day: todayKey() })],
     ['Add activity', () => useSheets.getState().show('activity', { day: todayKey() })],
   ];
@@ -290,10 +291,65 @@ function Report() {
   );
 }
 
+// ---------- quick add: calories and macros without a food ----------
+function QuickAdd() {
+  const day = useSheets((s) => s.day);
+  const [name, setName] = useState(''); const [kcal, setKcal] = useState(''); const [p, setP] = useState(''); const [c, setC] = useState(''); const [fat, setFat] = useState('');
+  const [meal, setMeal] = useState<Meal>(useApp.getState().mealSel);
+  const n = (v: string) => Number(v) || 0;
+  const fromMacros = Math.round(n(p) * 4 + n(c) * 4 + n(fat) * 9);
+  const total = n(kcal) || fromMacros;
+  return (
+    <ScrollView keyboardShouldPersistTaps="handled">
+      <SheetTop label={`Quick add · ${dayName(day)}`} closeLabel="Cancel" onClose={close} />
+      <View style={{ borderBottomWidth: 1, borderColor: C.line, paddingVertical: 6 }}>
+        <TextInput value={name} onChangeText={setName} placeholder="Name (optional), e.g. Restaurant lunch" placeholderTextColor={C.muted} style={{ color: C.ink, fontFamily: F.sansLight, fontSize: 15, paddingVertical: 6 }} />
+      </View>
+      <NumField label="Calories" unit="kcal" value={kcal} onChange={setKcal} />
+      <NumField label="Protein" unit="g" value={p} onChange={setP} />
+      <NumField label="Carbs" unit="g" value={c} onChange={setC} />
+      <NumField label="Fat" unit="g" value={fat} onChange={setFat} />
+      {!n(kcal) && fromMacros ? <Tx s="desc" style={{ marginTop: 8 }}>{comma(fromMacros)} kcal from the macros (4 per g of protein and carbs, 9 per g of fat).</Tx> : null}
+      <Tx s="row" style={{ marginTop: 20 }}>Meal</Tx>
+      <Chips items={MEALS} value={meal} onChange={setMeal} />
+      <Button label={total ? `Add ${comma(total)} kcal` : 'Add'} onPress={() => { if (!total) return; useApp.getState().quickAdd({ name, kcal: total, protein: n(p), carbs: n(c), fat: n(fat), meal }, day); close(); }} />
+      <Tx s="desc" style={{ marginTop: 12 }}>Quick adds count toward calories and macros only; they don’t add compounds or health points.</Tx>
+    </ScrollView>
+  );
+}
+
+// ---------- copy a day or a meal to another day ----------
+function CopySheet() {
+  const { day, meal } = useSheets();
+  const today = todayKey(); const [y, m, d] = day.split('-').map(Number);
+  const plus = (k: number) => dayKey(new Date(y, m - 1, d + k));
+  const count = (useApp.getState().days[day]?.entries ?? []).filter((e) => !meal || e.meal === meal).length;
+  const copyTo = (to: string) => {
+    const n = useApp.getState().copyEntries(day, to, meal); close();
+    if (n) setTimeout(() => goToDay(to), 60);
+  };
+  const what = meal ? meal.toLowerCase() : 'day';
+  const targets: [string, string][] = [...new Set([today, plus(1), dayKey(new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() + 1))])].filter((k) => k !== day).map((k) => [dayName(k), k]);
+  return (
+    <>
+      <SheetTop label={`Copy ${what} · ${count} item${count === 1 ? '' : 's'}`} onClose={close} />
+      <Tx s="value" style={{ marginBottom: 8 }}>Copy {meal ? `${dayName(day)}’s ${what}` : dayName(day)} to…</Tx>
+      {targets.map(([label, k]) => (
+        <Pressable key={k} onPress={() => copyTo(k)} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 16, borderBottomWidth: 1, borderColor: C.line }}>
+          <Tx s="row">{label}</Tx><Tx s="caption">{fmtDate(k)}</Tx>
+        </Pressable>
+      ))}
+      <Pressable onPress={() => useSheets.getState().show('calendar', { day, meal, pickLabel: `Copy ${what} to`, onPick: (k) => { useApp.getState().copyEntries(day, k, meal); goToDay(k); } })} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 16 }}>
+        <Tx s="row">Choose a day</Tx><Chevron />
+      </Pressable>
+    </>
+  );
+}
+
 // ---------- month calendar ----------
 const WD = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 function Calendar() {
-  const sel = useApp((s) => s.day); const days = useApp((s) => s.days);
+  const { onPick, pickLabel } = useSheets(); const sel = useApp((s) => s.day); const days = useApp((s) => s.days);
   const [y0, m0] = sel.split('-').map(Number);
   const [ym, setYm] = useState({ y: y0, m: m0 - 1 });
   const first = new Date(ym.y, ym.m, 1); const n = new Date(ym.y, ym.m + 1, 0).getDate();
@@ -303,7 +359,7 @@ function Calendar() {
   const move = (d: number) => { smart(250); setYm(({ y, m }) => { const t = new Date(y, m + d, 1); return { y: t.getFullYear(), m: t.getMonth() }; }); };
   return (
     <>
-      <SheetTop label="Go to day" onClose={close} />
+      <SheetTop label={pickLabel ?? 'Go to day'} onClose={close} />
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <Pressable hitSlop={12} onPress={() => move(-1)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Chevron dir="left" /></Pressable>
         <Tx s="value">{first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</Tx>
@@ -318,7 +374,7 @@ function Calendar() {
           return (
             <View key={i} style={{ width: `${100 / 7}%`, aspectRatio: 1, padding: 3 }}>
               {k ? (
-                <Pressable onPress={() => { close(); setTimeout(() => goToDay(k), 60); }} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: on ? C.ink : 'transparent' }}>
+                <Pressable onPress={() => { close(); if (onPick) setTimeout(() => onPick(k), 60); else setTimeout(() => goToDay(k), 60); }} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: on ? C.ink : 'transparent' }}>
                   <Tx s="row" style={{ color: on || k === today ? C.ink : C.muted, fontFamily: k === today ? F.sans : F.sansLight }}>{Number(k.slice(8))}</Tx>
                   <View style={{ width: 4, height: 4, borderRadius: 2, marginTop: 3, backgroundColor: logged ? C.accent : 'transparent' }} />
                 </Pressable>
@@ -341,7 +397,7 @@ function FoodMenu() {
   if (!f) return null;
   const go = (fn: () => void) => { close(); setTimeout(fn, 260); };
   const rows: [string, string, () => void][] = f.origin === 'custom' ? [
-    ['Edit', f.copiedFrom ? `Your copy of ${getFood(f.copiedFrom)?.title ?? 'a food'}` : 'Your custom food', () => go(() => router.push({ pathname: '/food/new', params: { edit: f.id } }))],
+    ['Edit', f.copiedFrom ? `Your copy of ${getFood(f.copiedFrom)?.title ?? 'a food'}` : 'Your custom food', () => go(() => router.push(f.recipe ? { pathname: '/recipe/new', params: { edit: f.id } } : { pathname: '/food/new', params: { edit: f.id } }))],
     ...(f.copiedFrom ? [['Report an issue with the original', 'So it gets fixed for everyone', () => go(() => useSheets.getState().show('report', { foodId: f.copiedFrom }))] as [string, string, () => void]] : []),
     ['Delete custom food', 'Removes it from your foods', () => { close(); useApp.getState().deleteCustomFood(f.id); router.back(); }],
   ] : [
@@ -385,6 +441,6 @@ function GapsInfo() {
 
 export function Sheets() {
   const open = useSheets((s) => s.open);
-  const body = open === 'quick' ? <QuickLog /> : open === 'water' ? <Water /> : open === 'activity' ? <ActivitySheet /> : open === 'kcal' ? <Calories /> : open === 'split' ? <MacroSplit /> : open === 'fiber' ? <Fiber /> : open === 'food' ? <LogFood key={`${useSheets.getState().foodId}-${useSheets.getState().entryId ?? ''}`} /> : open === 'report' ? <Report key={useSheets.getState().foodId} /> : open === 'calendar' ? <Calendar /> : open === 'foodMenu' ? <FoodMenu /> : open === 'gapsInfo' ? <GapsInfo /> : null;
+  const body = open === 'quick' ? <QuickLog /> : open === 'water' ? <Water /> : open === 'activity' ? <ActivitySheet /> : open === 'kcal' ? <Calories /> : open === 'split' ? <MacroSplit /> : open === 'fiber' ? <Fiber /> : open === 'food' ? <LogFood key={`${useSheets.getState().foodId}-${useSheets.getState().entryId ?? ''}`} /> : open === 'report' ? <Report key={useSheets.getState().foodId} /> : open === 'calendar' ? <Calendar /> : open === 'foodMenu' ? <FoodMenu /> : open === 'gapsInfo' ? <GapsInfo /> : open === 'copy' ? <CopySheet /> : open === 'quickAdd' ? <QuickAdd /> : null;
   return <Sheet visible={open !== null} onClose={() => { if (open === 'quick') useApp.getState().finishLogging(); close(); }}>{body}</Sheet>;
 }

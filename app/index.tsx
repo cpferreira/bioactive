@@ -31,7 +31,7 @@ export function DayHeader() {
         </Pressable>
         <Pressable hitSlop={14} onPress={() => goToDay(addDays(day, 1))}><Chevron dir="right" color={C.muted} size={9} /></Pressable>
       </View>
-      <Pressable onPress={() => router.navigate('/profile')} style={{ width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: C.accent, alignItems: 'center', justifyContent: 'center' }}><Tx s="caption" style={{ color: C.ink }}>CF</Tx></Pressable>
+      <Pressable onPress={() => router.navigate('/profile')} style={{ width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: C.accent, alignItems: 'center', justifyContent: 'center' }}><Tx s="caption" style={{ color: C.ink }}>{(useApp((s) => s.profile.name) || 'You').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</Tx></Pressable>
     </View>
   );
 }

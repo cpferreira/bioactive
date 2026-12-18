@@ -82,9 +82,19 @@ export default function Log() {
                 </SwipeRow>
               );
             })}
-            <Pressable onPress={() => { useApp.getState().setMeal(meal); useApp.getState().setLogDay(day); router.push('/search'); }} style={{ paddingVertical: 14 }}>
-              <Tx s="label" style={{ color: C.ink }}>+ Add to {meal.toLowerCase()}</Tx>
-            </Pressable>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Pressable onPress={() => { useApp.getState().setMeal(meal); useApp.getState().setLogDay(day); router.push('/search'); }} style={{ paddingVertical: 14, flex: 1 }}>
+                <Tx s="label" style={{ color: C.ink }}>+ Add to {meal.toLowerCase()}</Tx>
+              </Pressable>
+              <Pressable hitSlop={8} onPress={() => { useApp.getState().setMeal(meal); useSheets.getState().show('quickAdd', { day }); }} style={{ paddingVertical: 14, paddingLeft: 16 }}>
+                <Tx s="label">Quick add</Tx>
+              </Pressable>
+              {es.length ? (
+                <Pressable hitSlop={8} onPress={() => useSheets.getState().show('copy', { day, meal })} style={{ paddingVertical: 14, paddingLeft: 16 }}>
+                  <Tx s="label">Copy</Tx>
+                </Pressable>
+              ) : null}
+            </View>
             </>) : null}
           </View>
         );
@@ -92,6 +102,11 @@ export default function Log() {
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', paddingTop: 20 }}>
         <Tx s="label">Day total</Tx><Tx s="value">{comma(t.kcal)} kcal</Tx>
       </View>
+      {log.entries.length ? (
+        <Pressable onPress={() => useSheets.getState().show('copy', { day })} style={{ paddingTop: 12 }}><Tx s="label" style={{ color: C.ink }}>Copy this day →</Tx></Pressable>
+      ) : (useApp.getState().days[addDays(day, -1)]?.entries.length ?? 0) > 0 ? (
+        <Pressable onPress={() => useApp.getState().copyEntries(addDays(day, -1), day)} style={{ paddingTop: 12 }}><Tx s="label" style={{ color: C.ink }}>Copy the day before →</Tx></Pressable>
+      ) : null}
 
       <Section label="Water" />
       <Pressable onPress={() => useSheets.getState().show('water', { day })} style={{ paddingTop: 16 }}>

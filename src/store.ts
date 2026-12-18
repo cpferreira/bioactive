@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DayLog, Entry, Meal, Activity, Targets, DEFAULT_TARGETS, DEFAULT_SPLIT, Split, gramsFrom, emptyDay, uid, nowTime } from './engine';
-import { registerFood, Food, FOODS } from './data/foods';
+import { registerFood, Food, FOODS, MICROS, MICRO_UNIT, PILLARS } from './data/foods';
 import { deriveFood, deriveAndRegister } from './scoring';
 
 // Built-in foods: levels and scores come from estimated amounts
@@ -14,6 +14,7 @@ export const todayKey = () => dayKey(new Date());
 export const relLabel = (key: string) => { const t = todayKey(); if (key === t) return 'Today'; if (key === addDays(t, -1)) return 'Yesterday'; if (key === addDays(t, 1)) return 'Tomorrow'; return ''; };
 export const fmtDate = (key: string, opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', opts); };
 
+export type Profile = { name?: string; sex?: 'Female' | 'Male'; age?: number; heightCm?: number; weightKg?: number; activity?: number; goal?: 'Lose' | 'Maintain' | 'Gain' };
 export type Prefs = { recs: boolean; reminders: boolean; metric: boolean; watch: boolean; syncActivity: boolean; exerciseKcal: boolean };
 export type LogOpts = { servings: number; amount?: number; unit?: string; prep?: string; meal: Meal };
 
@@ -33,6 +34,8 @@ type State = {
   pendingLog: boolean;
   logPulse: number; // increments to play the tab-bar check
   seeded: boolean;
+  profile: Profile;
+  onboarded: boolean;
   // actions
   getDay: (k?: string) => DayLog;
   setDay: (k: string) => void;
@@ -57,6 +60,10 @@ type State = {
   deleteCustomFood: (id: string) => void;
   toggleFavorite: (id: string) => void;
   seed: () => void;
+  copyEntries: (from: string, to: string, meal?: Meal) => number;
+  quickAdd: (q: { name: string; kcal: number; protein: number; carbs: number; fat: number; meal: Meal }, dayK?: string) => void;
+  setProfile: (p: Profile) => void;
+  finishOnboarding: () => void;
 };
 
 const mealForNow = (): Meal => { const h = new Date().getHours(); return h < 11 ? 'Breakfast' : h < 15 ? 'Lunch' : h < 18 ? 'Snack' : 'Dinner'; };
@@ -66,7 +73,7 @@ export const useApp = create<State>()(
     (set, get) => ({
       days: {}, day: todayKey(), mealSel: mealForNow(), targets: DEFAULT_TARGETS, split: DEFAULT_SPLIT, logDay: null,
       prefs: { recs: true, reminders: true, metric: false, watch: true, syncActivity: true, exerciseKcal: false }, list: {}, devices: {}, customFoods: {}, favorites: {}, stamps: {},
-      pendingLog: false, logPulse: 0, seeded: false,
+      pendingLog: false, logPulse: 0, seeded: false, profile: {}, onboarded: false,
       getDay: (k) => get().days[k ?? get().day] ?? emptyDay(),
       setDay: (k) => set({ day: k }),
       setMeal: (m) => set({ mealSel: m }),
@@ -102,6 +109,24 @@ export const useApp = create<State>()(
       saveCustomFood: (f) => { const d = deriveAndRegister(f); set({ customFoods: { ...get().customFoods, [d.id]: d } }); },
       deleteCustomFood: (id) => { const c = { ...get().customFoods }; delete c[id]; const fav = { ...get().favorites }; delete fav[id]; set({ customFoods: c, favorites: fav }); },
       toggleFavorite: (id) => { const fav = { ...get().favorites }; if (fav[id]) delete fav[id]; else fav[id] = true; set({ favorites: fav }); },
+      copyEntries: (from, to, meal) => {
+        const src = (get().days[from]?.entries ?? []).filter((e) => !meal || e.meal === meal);
+        if (!src.length) return 0;
+        const d = { ...(get().days[to] ?? emptyDay()) };
+        d.entries = [...d.entries, ...src.map((e) => ({ ...e, id: uid(), isNew: false, time: to === todayKey() ? e.time : e.time }))];
+        set({ days: { ...get().days, [to]: d }, logPulse: get().logPulse + 1 });
+        return src.length;
+      },
+      quickAdd: (q, k) => {
+        const id = `quick-${uid()}`; const name = q.name.trim() || 'Quick add';
+        const f: Food = { id, title: name, log: name, brand: 'Quick add', serving: '1 entry', source: 'Quick add', kcal: Math.round(q.kcal), protein: q.protein, carbs: q.carbs, fat: q.fat, fiber: 0,
+          micros: MICROS.map((_, i) => `0 ${MICRO_UNIT[i]}`), pts: Object.fromEntries(PILLARS.map((p) => [p, 0])) as any, compounds: {} as any, safety: -1, flags: [], ok: [], origin: 'custom', quick: true };
+        get().saveCustomFood(f);
+        get().addFood(id, { servings: 1, meal: q.meal }, k);
+        set({ logPulse: get().logPulse + 1 });
+      },
+      setProfile: (p) => set({ profile: { ...get().profile, ...p } }),
+      finishOnboarding: () => set({ onboarded: true }),
       seed: () => {
         if (get().seeded) return;
         const t = todayKey(), y = addDays(t, -1);
@@ -128,7 +153,7 @@ export const useApp = create<State>()(
         return s;
       },
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: (s) => ({ days: s.days, targets: s.targets, split: s.split, prefs: s.prefs, list: s.list, devices: s.devices, customFoods: s.customFoods, favorites: s.favorites, stamps: s.stamps, seeded: s.seeded }),
+      partialize: (s) => ({ days: s.days, targets: s.targets, split: s.split, prefs: s.prefs, list: s.list, devices: s.devices, customFoods: s.customFoods, favorites: s.favorites, stamps: s.stamps, seeded: s.seeded, profile: s.profile, onboarded: s.onboarded }),
       onRehydrateStorage: () => (s) => { if (s) Object.values(s.customFoods || {}).forEach(deriveAndRegister); },
     },
   ),

@@ -25,6 +25,8 @@ export type Food = {
   compounds: Record<Pillar, [string, Level][]>;
   origin?: 'bundled' | 'usda' | 'off' | 'custom';
   copiedFrom?: string; // custom foods: the food this was copied from
+  quick?: boolean; // quick-add entry (calories and macros only), hidden from search
+  recipe?: { items: { foodId: string; servings: number }[]; yields: number }; // built from other foods
   levelHints?: Record<string, Level>; // levels from food data / ingredient analysis, used only where no amount can be estimated
   // live foods: what the analysis pipeline needs, and what it returned
   ingredients?: string;

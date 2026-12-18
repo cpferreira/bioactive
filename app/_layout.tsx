@@ -1,7 +1,7 @@
 import 'react-native-url-polyfill/auto';
 import React, { useEffect } from 'react';
 import { View, AppState } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts, InstrumentSerif_400Regular } from '@expo-google-fonts/instrument-serif';
@@ -19,7 +19,7 @@ export default function Root() {
   const [loaded] = useFonts({ InstrumentSerif_400Regular, Inter_300Light, Inter_400Regular, IBMPlexMono_400Regular });
   useEffect(() => {
     let stop: (() => void) | undefined; let stopSync: (() => void) | undefined;
-    const done = () => { if (stopSync) return; useApp.getState().seed(); stop = startAutoAnalysis(); stopSync = startSync(); };
+    const done = () => { if (stopSync) return; useApp.getState().seed(); stop = startAutoAnalysis(); stopSync = startSync(); if (!useApp.getState().onboarded) setTimeout(() => router.replace('/onboarding'), 0); };
     if (useApp.persist.hasHydrated()) done();
     const unsub = useApp.persist.onFinishHydration(done);
     return () => { unsub(); stop?.(); stopSync?.(); };

@@ -18,15 +18,19 @@ export default function Profile() {
   const extra = Object.entries(devices).filter(([, on]) => on).map(([id]) => id);
   const show = useSheets.getState().show;
   const { user, status } = useAuth();
+  const profileName = useApp((s) => s.profile.name); const initials = (profileName || 'You').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   return (
     <Screen>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, paddingTop: 8 }}>
-        <View style={{ width: 56, height: 56, borderRadius: 28, borderWidth: 1, borderColor: C.ink, alignItems: 'center', justifyContent: 'center' }}><Tx s="smallValue">CF</Tx></View>
-        <View><Tx s="value">Cate Ferreira</Tx><Tx s="label">{user ? 'Synced' : 'On this device'}</Tx></View>
+        <View style={{ width: 56, height: 56, borderRadius: 28, borderWidth: 1, borderColor: C.ink, alignItems: 'center', justifyContent: 'center' }}><Tx s="smallValue">{initials}</Tx></View>
+        <View><Tx s="value">{profileName || 'You'}</Tx><Tx s="label">{user ? 'Synced' : 'On this device'}</Tx></View>
       </View>
 
       <Section label="Account" />
       <Row title={user ? user.email ?? 'Signed in' : 'Sign in or create account'} caption={user ? (status === 'error' ? 'Sync problem · tap to see' : 'Synced across your phones') : 'Back up your logbook and sync it'} chevron onPress={() => router.push('/account')} divider={false} />
+
+      <Section label="Your details" />
+      <Row title="Age, height, weight, activity" caption="Used to suggest your calorie and fiber targets" chevron onPress={() => router.push({ pathname: '/onboarding', params: { edit: '1' } })} divider={false} />
 
       <Section label="Daily targets" />
       <Row title="Calories" value={`${comma(targets.kcal)}`} caption={prefs.exerciseKcal ? 'Plus calories burned in workouts' : undefined} chevron onPress={() => show('kcal')} />
