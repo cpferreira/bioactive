@@ -5,3 +5,9 @@ verify_jwt = true
 
 [functions.studies]
 verify_jwt = true
+
+[functions.food]
+verify_jwt = true
+
+[functions.delete-account]
+verify_jwt = true

@@ -1,3 +1,4 @@
+import 'react-native-url-polyfill/auto';
 import React, { useEffect } from 'react';
 import { View, AppState } from 'react-native';
 import { Stack } from 'expo-router';
@@ -12,15 +13,16 @@ import { TabBar } from '../src/tabbar';
 import { C } from '../src/theme';
 import { syncDay, syncToday } from '../src/health';
 import { startAutoAnalysis } from '../src/analysis';
+import { startSync } from '../src/sync';
 
 export default function Root() {
   const [loaded] = useFonts({ InstrumentSerif_400Regular, Inter_300Light, Inter_400Regular, IBMPlexMono_400Regular });
   useEffect(() => {
-    let stop: (() => void) | undefined;
-    const done = () => { useApp.getState().seed(); stop = startAutoAnalysis(); };
+    let stop: (() => void) | undefined; let stopSync: (() => void) | undefined;
+    const done = () => { if (stopSync) return; useApp.getState().seed(); stop = startAutoAnalysis(); stopSync = startSync(); };
     if (useApp.persist.hasHydrated()) done();
     const unsub = useApp.persist.onFinishHydration(done);
-    return () => { unsub(); stop?.(); };
+    return () => { unsub(); stop?.(); stopSync?.(); };
   }, []);
   // Pull Apple Health workouts and steps for today and for whichever day is open
   useEffect(() => {

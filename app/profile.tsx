@@ -7,6 +7,7 @@ import { useSheets } from '../src/sheets';
 import { Screen, Title, Section, Row, Switch, Tx } from '../src/ui';
 import { C } from '../src/theme';
 import { healthAvailable, connectHealth } from '../src/health';
+import { useAuth } from '../src/sync';
 
 export default function Profile() {
   const targets = useApp((s) => s.targets); const split = useApp((s) => s.split); const prefs = useApp((s) => s.prefs); const devices = useApp((s) => s.devices);
@@ -16,12 +17,16 @@ export default function Profile() {
   );
   const extra = Object.entries(devices).filter(([, on]) => on).map(([id]) => id);
   const show = useSheets.getState().show;
+  const { user, status } = useAuth();
   return (
     <Screen>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, paddingTop: 8 }}>
         <View style={{ width: 56, height: 56, borderRadius: 28, borderWidth: 1, borderColor: C.ink, alignItems: 'center', justifyContent: 'center' }}><Tx s="smallValue">CF</Tx></View>
-        <View><Tx s="value">Cate Ferreira</Tx><Tx s="label">On this device</Tx></View>
+        <View><Tx s="value">Cate Ferreira</Tx><Tx s="label">{user ? 'Synced' : 'On this device'}</Tx></View>
       </View>
+
+      <Section label="Account" />
+      <Row title={user ? user.email ?? 'Signed in' : 'Sign in or create account'} caption={user ? (status === 'error' ? 'Sync problem · tap to see' : 'Synced across your phones') : 'Back up your logbook and sync it'} chevron onPress={() => router.push('/account')} divider={false} />
 
       <Section label="Daily targets" />
       <Row title="Calories" value={`${comma(targets.kcal)}`} caption={prefs.exerciseKcal ? 'Plus calories burned in workouts' : undefined} chevron onPress={() => show('kcal')} />

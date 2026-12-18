@@ -2,6 +2,9 @@
 // Set EXPO_PUBLIC_USDA_KEY in .env (free key from api.data.gov). DEMO_KEY works but is rate-limited.
 import { Food, MICROS, PILLARS } from './data/foods';
 
+import { serverConfigured, callFunction } from './supabase';
+// With the server set up, USDA calls go through it (key stays secret, results cached). Without it, the app
+// calls USDA directly with EXPO_PUBLIC_USDA_KEY — fine for development only.
 const KEY = process.env.EXPO_PUBLIC_USDA_KEY || 'DEMO_KEY';
 const FDC = 'https://api.nal.usda.gov/fdc/v1';
 // FDC nutrient numbers in MICROS order
@@ -48,9 +51,13 @@ export function toFood(d: any, source = 'USDA FoodData Central'): Food {
 
 export async function searchFoods(q: string, types = 'Foundation,SR Legacy,Branded'): Promise<SearchHit[]> {
   if (q.trim().length < 2) return [];
-  const r = await fetch(`${FDC}/foods/search?api_key=${KEY}&pageSize=15&dataType=${encodeURIComponent(types)}&query=${encodeURIComponent(q)}`);
-  if (!r.ok) throw new Error(`USDA ${r.status}`);
-  const j = await r.json();
+  let j: any;
+  if (serverConfigured()) j = await callFunction('food', { action: 'search', q, types });
+  else {
+    const r = await fetch(`${FDC}/foods/search?api_key=${KEY}&pageSize=15&dataType=${encodeURIComponent(types)}&query=${encodeURIComponent(q)}`);
+    if (!r.ok) throw new Error(`USDA ${r.status}`);
+    j = await r.json();
+  }
   return (j.foods || []).map((d: any) => {
     const n = nutrientMap(d.foodNutrients); const s = servingInfo(d);
     return { fdcId: d.fdcId, title: titleCase(d.description), brand: d.brandOwner || '', kcal: Math.round((n['208'] ?? 0) * (s.grams / 100)), serving: s.label };
@@ -58,6 +65,7 @@ export async function searchFoods(q: string, types = 'Foundation,SR Legacy,Brand
 }
 
 export async function getFoodDetail(fdcId: number): Promise<Food> {
+  if (serverConfigured()) return toFood(await callFunction('food', { action: 'detail', fdcId }));
   const r = await fetch(`${FDC}/food/${fdcId}?api_key=${KEY}`);
   if (!r.ok) throw new Error(`USDA ${r.status}`);
   return toFood(await r.json());
@@ -66,9 +74,14 @@ export async function getFoodDetail(fdcId: number): Promise<Food> {
 // Barcode: USDA branded by UPC first, then Open Food Facts.
 export async function lookupBarcode(upc: string): Promise<Food | null> {
   try {
-    const r = await fetch(`${FDC}/foods/search?api_key=${KEY}&dataType=Branded&pageSize=1&query=${upc}`);
-    const j = await r.json(); const d = (j.foods || []).find((x: any) => String(x.gtinUpc || '').replace(/^0+/, '') === upc.replace(/^0+/, ''));
-    if (d) return toFood(await (await fetch(`${FDC}/food/${d.fdcId}?api_key=${KEY}`)).json(), 'Barcode matched · USDA Branded Foods');
+    if (serverConfigured()) {
+      const d = await callFunction('food', { action: 'barcode', upc });
+      if (d && !d.notFound) return toFood(d, 'Barcode matched · USDA Branded Foods');
+    } else {
+      const r = await fetch(`${FDC}/foods/search?api_key=${KEY}&dataType=Branded&pageSize=1&query=${upc}`);
+      const j = await r.json(); const d = (j.foods || []).find((x: any) => String(x.gtinUpc || '').replace(/^0+/, '') === upc.replace(/^0+/, ''));
+      if (d) return toFood(await (await fetch(`${FDC}/food/${d.fdcId}?api_key=${KEY}`)).json(), 'Barcode matched · USDA Branded Foods');
+    }
   } catch {}
   const f = await lookupOFF(upc);
   if (f) f.source = 'Barcode matched · Open Food Facts';

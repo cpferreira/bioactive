@@ -62,3 +62,17 @@ Apple Health only works in an installed build, not in Expo Go.
 2. `npx eas-cli@latest login` (your Expo account).
 3. `npx eas-cli@latest build -p ios --profile preview`. EAS asks to sign in to your Apple account and sets up certificates. When the build finishes, open the link on your iPhone to install it.
 4. For TestFlight or the App Store: `npx eas-cli@latest build -p ios --profile production`, then `npx eas-cli@latest submit -p ios`.
+
+## Accounts, sync and server food lookups (v0.7)
+
+Deploy once:
+
+```
+npx supabase db push --remote
+npx supabase functions deploy food --use-api
+npx supabase functions deploy delete-account --use-api
+```
+
+After that, food search, food details and barcodes go through the `food` function (USDA key stays a Supabase secret),
+so `EXPO_PUBLIC_USDA_KEY` can be removed from `.env`. Sign in from Profile → Account; sync covers the logbook,
+custom foods, favorites, targets and preferences (newest change per day wins).

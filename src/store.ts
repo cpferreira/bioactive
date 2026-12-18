@@ -29,6 +29,7 @@ type State = {
   devices: Record<string, boolean>;
   customFoods: Record<string, Food>;
   favorites: Record<string, boolean>;
+  stamps: Record<string, number>; // last-changed times for sync: day keys, 'cf:<food id>', 'del:<food id>', '__settings'
   pendingLog: boolean;
   logPulse: number; // increments to play the tab-bar check
   seeded: boolean;
@@ -64,7 +65,7 @@ export const useApp = create<State>()(
   persist(
     (set, get) => ({
       days: {}, day: todayKey(), mealSel: mealForNow(), targets: DEFAULT_TARGETS, split: DEFAULT_SPLIT, logDay: null,
-      prefs: { recs: true, reminders: true, metric: false, watch: true, syncActivity: true, exerciseKcal: false }, list: {}, devices: {}, customFoods: {}, favorites: {},
+      prefs: { recs: true, reminders: true, metric: false, watch: true, syncActivity: true, exerciseKcal: false }, list: {}, devices: {}, customFoods: {}, favorites: {}, stamps: {},
       pendingLog: false, logPulse: 0, seeded: false,
       getDay: (k) => get().days[k ?? get().day] ?? emptyDay(),
       setDay: (k) => set({ day: k }),
@@ -127,7 +128,7 @@ export const useApp = create<State>()(
         return s;
       },
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: (s) => ({ days: s.days, targets: s.targets, split: s.split, prefs: s.prefs, list: s.list, devices: s.devices, customFoods: s.customFoods, favorites: s.favorites, seeded: s.seeded }),
+      partialize: (s) => ({ days: s.days, targets: s.targets, split: s.split, prefs: s.prefs, list: s.list, devices: s.devices, customFoods: s.customFoods, favorites: s.favorites, stamps: s.stamps, seeded: s.seeded }),
       onRehydrateStorage: () => (s) => { if (s) Object.values(s.customFoods || {}).forEach(deriveAndRegister); },
     },
   ),
