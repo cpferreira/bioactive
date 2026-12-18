@@ -145,7 +145,7 @@ export const useApp = create<State>()(
     }),
     {
       name: 'bioactive-v1',
-      version: 3,
+      version: 4,
       migrate: (s: any, v) => {
         if (v < 2 && s) {
           const t = s.targets ?? DEFAULT_TARGETS; const k = t.kcal || 2000;
@@ -154,6 +154,7 @@ export const useApp = create<State>()(
           s.prefs = { syncActivity: true, exerciseKcal: false, ...s.prefs };
         }
         if (v < 3 && s) s.exercise = { ...DEFAULT_EXERCISE };
+        if (v < 4 && s?.exercise && s.exercise.split?.protein === 33 && s.exercise.split?.carbs === 34) s.exercise.split = null; // old even default → follow macro split
         return s;
       },
       storage: createJSONStorage(() => AsyncStorage),

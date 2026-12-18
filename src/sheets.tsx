@@ -6,7 +6,7 @@ import { useApp, todayKey, relLabel, fmtDate, dayKey } from './store';
 import { goToDay, smart } from './motion';
 import { Sheet, SheetTop, SheetScroll, Tx, Chevron, Button, Chips, Stepper, Wheel, Switch } from './ui';
 import { C, F } from './theme';
-import { MEALS, Meal, TARGET_RANGE, comma, gramsFrom, Split, EVEN_SPLIT } from './engine';
+import { MEALS, Meal, TARGET_RANGE, comma, gramsFrom, Split } from './engine';
 import { getFood } from './data/foods';
 import { unitsFor, servingGrams, round, fmtAmount, Unit } from './units';
 import { prepsFor, retention } from './retention';
@@ -252,8 +252,9 @@ function MacroSplit() {
 
 // Exercise the calorie goal already expects; only workouts beyond it add calories, split by the wheels
 function Exercise() {
-  const cur = useApp((s) => s.exercise); const on0 = useApp((s) => s.prefs.exerciseKcal);
-  const [on, setOn] = useState(on0); const [planned, setPlanned] = useState(cur.planned); const [sp, setSp] = useState<Split>(cur.split);
+  const cur = useApp((s) => s.exercise); const on0 = useApp((s) => s.prefs.exerciseKcal); const macro = useApp((s) => s.split);
+  const [on, setOn] = useState(on0); const [planned, setPlanned] = useState(cur.planned); const [custom, setCustom] = useState<Split | null>(cur.split);
+  const sp = custom ?? macro; const setSp = (s: Split) => setCustom(s);
   const ok = sum(sp) === 100; const ex = 300; // worked example: 300 kcal beyond the plan
   return (
     <SheetScroll>
@@ -269,15 +270,15 @@ function Exercise() {
           <Tx s="desc" style={{ marginBottom: 12 }}>If your calorie goal already counts a daily workout, enter what it burns. Only exercise beyond this adds calories.</Tx>
           <Stepper label={`${comma(planned)} kcal`} onMinus={() => setPlanned(Math.max(0, planned - 50))} onPlus={() => setPlanned(Math.min(3000, planned + 50))} />
           <Tx s="row" style={{ marginTop: 24 }}>Extra calories go to</Tx>
-          <Tx s="desc">Grams shown for {ex} kcal of extra exercise.</Tx>
-          <SplitWheels sp={sp} setSp={setSp} kcal={ex} />
-          <Pressable onPress={() => setSp(EVEN_SPLIT)} style={{ paddingTop: 12 }}><Tx s="label" style={{ color: C.ink }}>Reset to even</Tx></Pressable>
+          <Tx s="desc">{custom ? 'Custom split.' : 'Follows your macro split.'} Grams shown for {ex} kcal of extra exercise.</Tx>
+          <SplitWheels key={custom ? 'c' : 'm'} sp={sp} setSp={setSp} kcal={ex} />
+          {custom ? <Pressable onPress={() => setCustom(null)} style={{ paddingTop: 12 }}><Tx s="label" style={{ color: C.ink }}>Match my macro split</Tx></Pressable> : null}
           <Tx s="desc" style={{ marginTop: 16 }}>Example: log a {comma(planned + ex)} kcal workout and the day’s goal rises by {ex} kcal.</Tx>
         </>
       ) : null}
       <Button label="Save" style={{ opacity: !on || ok ? 1 : 0.35 }} onPress={() => {
         if (on && !ok) return;
-        const st = useApp.getState(); st.setPref('exerciseKcal', on); if (on) st.setExercise({ planned, split: sp }); close();
+        const st = useApp.getState(); st.setPref('exerciseKcal', on); if (on) st.setExercise({ planned, split: custom && (custom.protein !== macro.protein || custom.carbs !== macro.carbs || custom.fat !== macro.fat) ? custom : null }); close();
       }} />
     </SheetScroll>
   );

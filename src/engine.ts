@@ -15,10 +15,10 @@ export const DEFAULT_SPLIT: Split = { protein: 24, carbs: 47, fat: 29 };
 export const gramsFrom = (kcal: number, sp: Split) => ({ protein: Math.round((kcal * sp.protein) / 100 / 4), carbs: Math.round((kcal * sp.carbs) / 100 / 4), fat: Math.round((kcal * sp.fat) / 100 / 9) });
 export const activityKcal = (day: DayLog) => day.activities.reduce((n, a) => n + (a.kcal || 0), 0);
 // Exercise the person already counts in their calorie goal. Only logged exercise beyond
-// `planned` adds to a day's goal, and those extra calories go to macros by `split`.
-export type ExercisePlan = { planned: number; split: Split };
-export const EVEN_SPLIT: Split = { protein: 33, carbs: 34, fat: 33 };
-export const DEFAULT_EXERCISE: ExercisePlan = { planned: 0, split: EVEN_SPLIT };
+// `planned` adds to a day's goal. Those extra calories follow the macro split unless
+// `split` sets a different one.
+export type ExercisePlan = { planned: number; split: Split | null };
+export const DEFAULT_EXERCISE: ExercisePlan = { planned: 0, split: null };
 export const exerciseBonus = (day: DayLog, ex: ExercisePlan | null) => (ex ? Math.max(0, activityKcal(day) - ex.planned) : 0);
 // Day's targets: the base goal, plus any exercise beyond the plan (when that preference is on)
 export function dayTargets(base: Targets, sp: Split, day: DayLog, ex: ExercisePlan | null): Targets & { bonus: number } {
