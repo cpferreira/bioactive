@@ -9,6 +9,14 @@ import { C, F } from './theme';
 import { MEALS, Meal, TARGET_RANGE, comma, gramsFrom, Split } from './engine';
 import { getFood } from './data/foods';
 import { unitsFor, servingGrams, round, fmtAmount, Unit } from './units';
+import { prepsFor, retention } from './retention';
+import { MICROS } from './data/foods';
+
+// "Steaming keeps 85% of vitamin C and 85% of folate" — the two most heat-sensitive vitamins
+function retentionNote(f: any, prep: string) {
+  const r = retention(f, prep)!; const c = Math.round(r[MICROS.indexOf('Vitamin C' as any)] * 100); const fo = Math.round(r[MICROS.indexOf('Folate' as any)] * 100);
+  return `${prep} keeps about ${c}% of the vitamin C and ${fo}% of the folate (USDA retention factors).`;
+}
 
 type SheetName = 'quick' | 'water' | 'activity' | 'kcal' | 'split' | 'fiber' | 'food' | 'report' | 'calendar' | 'foodMenu' | 'gapsInfo' | null;
 type Opts = { day?: string; foodId?: string; entryId?: string };
@@ -42,11 +50,6 @@ function QuickLog() {
 }
 
 // ---------- log a food: amount, preparation, meal ----------
-const PREPS: Record<string, string[]> = {
-  broccoli: ['Raw', 'Steamed', 'Roasted', 'Sautéed'], 'baby-spinach': ['Raw', 'Sautéed', 'Steamed'], 'green-lentils': ['Boiled', 'Canned'],
-  'teriyaki-salmon': ['Baked', 'Grilled', 'Pan-seared'], 'salmon-bowl': ['As made'], walnuts: ['Raw', 'Toasted'], 'sunflower-seeds': ['Raw', 'Roasted'],
-  blueberries: ['Fresh', 'Frozen'], avocado: ['Fresh'], 'brown-rice': ['Cooked'],
-};
 function LogFood() {
   const { foodId, day, entryId } = useSheets(); const f = getFood(foodId!)!;
   const entry = useApp.getState().days[day]?.entries.find((e) => e.id === entryId);
@@ -55,7 +58,7 @@ function LogFood() {
   const [unit, setUnit] = useState<Unit>(startUnit);
   const [text, setText] = useState(fmtAmount(entry ? entry.amount ?? round((entry.servings * sg) / startUnit.grams, startUnit) : 1));
   const [meal, setMeal] = useState<Meal>(entry?.meal ?? useApp.getState().mealSel);
-  const preps = PREPS[f.id] ?? []; const [prep, setPrep] = useState(entry?.prep ?? preps[0]);
+  const preps = prepsFor(f); const [prep, setPrep] = useState(entry?.prep ?? preps[0]);
   const amount = Number(text) || 0;
   const grams = amount * unit.grams; const n = grams / sg; // servings
   const switchUnit = (u: Unit) => { setUnit(u); setText(fmtAmount(round(grams / u.grams, u))); };
@@ -89,7 +92,7 @@ function LogFood() {
         ))}
       </ScrollView>
       <Tx s="caption" style={{ marginTop: 10 }}>{unit.key === 'g' ? `${fmtAmount(Math.round(n * 100) / 100)} servings` : `= ${Math.round(grams)} g · ${fmtAmount(Math.round(n * 100) / 100)} serving${Math.abs(n - 1) < 0.005 ? '' : 's'}`}</Tx>
-      {preps.length > 1 ? (<><Tx s="row" style={{ marginTop: 20 }}>Preparation</Tx><Chips items={preps} value={prep} onChange={setPrep} /></>) : null}
+      {preps.length > 1 ? (<><Tx s="row" style={{ marginTop: 20 }}>Preparation</Tx><Chips items={preps} value={prep} onChange={setPrep} />{retention(f, prep) ? <Tx s="desc" style={{ marginTop: 8 }}>{retentionNote(f, prep!)}</Tx> : null}</>) : null}
       <Tx s="row" style={{ marginTop: 20 }}>Meal</Tx>
       <Chips items={MEALS} value={meal} onChange={setMeal} />
       <View style={{ flexDirection: 'row', marginTop: 20, borderWidth: 1, borderColor: C.line }}>

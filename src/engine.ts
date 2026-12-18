@@ -1,4 +1,5 @@
 // Pure functions: everything the Figma prototype faked with variables.
+import { retention } from './retention';
 import { FOODS, getFood, MICROS, MICRO_DV, MICRO_DEC, MICRO_UNIT, PILLARS, Pillar, microNum, PRODUCT_IDS, Food } from './data/foods';
 
 export type Meal = 'Breakfast' | 'Lunch' | 'Snack' | 'Dinner';
@@ -39,7 +40,8 @@ export function totals(day: DayLog): Totals {
     const f = getFood(e.foodId); if (!f) continue;
     const s = e.servings;
     t.kcal += f.kcal * s; t.protein += f.protein * s; t.carbs += f.carbs * s; t.fat += f.fat * s; t.fiber += f.fiber * s;
-    microNum(f).forEach((v, i) => (t.micros[i] += v * s));
+    const ret = retention(f, e.prep); // cooking losses (USDA retention factors)
+    microNum(f).forEach((v, i) => (t.micros[i] += v * s * (ret ? ret[i] : 1)));
     for (const p of PILLARS) t.scores[p] += (f.pts[p] || 0) * s;
     if (f.safety >= 0) { safetyW += f.kcal * s * f.safety; safetyK += f.kcal * s; }
     t.meals[e.meal] += f.kcal * s;
