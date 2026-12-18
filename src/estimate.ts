@@ -66,7 +66,12 @@ function measuredNumber(s: string): { lo?: number; hi?: number; unit?: string } 
   const m = s.replace(/,/g, '').match(/(\d+(?:\.\d+)?)\s*(µg|mg|g)\b/);
   return m ? { lo: Number(m[1]), hi: Number(m[1]), unit: m[2] } : {};
 }
-const match = (entries: Conc[], name: string) => { const n = name.toLowerCase(); return entries.find((e) => n.includes(e.key)); };
+const COOKED_RE = /cook|steam|boil|roast|saut|fried|fry|stir|blanch|microwav|grill|bak/;
+const match = (entries: Conc[], name: string) => {
+  const n = name.toLowerCase(); const cooked = COOKED_RE.test(n);
+  return entries.find((e) => n.includes(e.key) && (e.cooked == null || e.cooked === cooked)) ?? entries.find((e) => n.includes(e.key) && e.cooked === false);
+};
+const midOf = (e: Conc) => e.mean ?? (e.range[0] + e.range[1]) / 2;
 
 export function estimateAmount(f: Food, compound: string, level: Level): Estimate {
   const info = f.compoundInfo?.[compound];
@@ -94,7 +99,7 @@ export function estimateAmount(f: Food, compound: string, level: Level): Estimat
         continue;
       }
       const e = table0 ? match(table0.entries, c.name) : undefined;
-      if (e) { lo += (e.range[0] * c.grams) / 100; hi += (e.range[1] * c.grams) / 100; mean += ((e.range[0] + e.range[1]) / 2 * c.grams) / 100; est++; parts.push(`${c.name} · ${range(e.range[0], e.range[1], unit)} per 100 g × ${Math.round(c.grams)} g · typical range`); }
+      if (e) { lo += (e.range[0] * c.grams) / 100; hi += (e.range[1] * c.grams) / 100; mean += (midOf(e) * c.grams) / 100; est++; parts.push(`${c.name} · ${range(e.range[0], e.range[1], unit)} per 100 g × ${Math.round(c.grams)} g · typical range`); }
     }
     if (dbN || est) {
       if (mean <= 0) return { amount: `0 ${unit}`, confidence: 'None', parts: [], lo: 0, hi: 0, mean: 0, unit, basis: 'none', sources: [...srcs], method: `Not detected in lab measurements of this food’s ingredients (${[...srcs].join(', ')}).` };
@@ -107,19 +112,36 @@ export function estimateAmount(f: Food, compound: string, level: Level): Estimat
       };
     }
   }
+  // Live cultures: heat treatment after fermentation kills them (Rezac et al. 2018); the FDA yogurt standard (21 CFR 131.200) requires such products to say so
+  if (compound === 'Live cultures') {
+    const text = [f.title, f.log, ...(f.ok || []), f.ingredients ?? ''].join(' ').toLowerCase();
+    if (/heat[- ]?treated|pasteuri[sz]ed after|does not contain live|shelf[- ]stable/.test(text)) {
+      return { amount: '0 CFU', confidence: 'None', parts: [], lo: 0, hi: 0, mean: 0, unit: 'CFU', basis: 'none', method: 'Heat-treated after fermentation, which kills the live cultures.' };
+    }
+  }
   const table = CONCENTRATIONS[compound];
   if (table) {
     const comps = componentsOf(f);
-    let lo = 0, hi = 0; const parts: string[] = []; let matchedG = 0; const notes = new Set<string>();
+    let lo = 0, hi = 0, mean = 0; const parts: string[] = []; let matchedG = 0; const notes = new Set<string>(); const srcs = new Set<string>(); let sourced = 0, samples = 0;
     for (const c of comps) {
       const e = match(table.entries, c.name);
       if (!e) continue;
-      lo += (e.range[0] * c.grams) / 100; hi += (e.range[1] * c.grams) / 100; matchedG += c.grams;
+      lo += (e.range[0] * c.grams) / 100; hi += (e.range[1] * c.grams) / 100; mean += (midOf(e) * c.grams) / 100; matchedG += c.grams;
       if (e.note) notes.add(e.note);
-      parts.push(`${c.name} · ${range(e.range[0], e.range[1], unit)} per 100 g × ${Math.round(c.grams)} g`);
+      if (e.src) { srcs.add(e.src.replace(/ \(.*\)$/, '')); sourced++; samples += e.n ?? 0; }
+      parts.push(e.mean != null
+        ? `${c.name} · ${fmtNum(e.mean, unit)} ${unit} per 100 g${e.cooked ? ' (cooked)' : ''} × ${Math.round(c.grams)} g · ${e.src}`
+        : `${c.name} · ${range(e.range[0], e.range[1], unit)} per 100 g × ${Math.round(c.grams)} g`);
     }
     if (parts.length) {
       const label = notes.size === 1 ? `${[...notes][0]} ` : '';
+      if (sourced === parts.length) {
+        if (mean <= 0) return { amount: `0 ${unit}`, confidence: 'None', parts: [], lo: 0, hi: 0, mean: 0, unit, basis: 'none', sources: [...srcs], method: `Not detected in published measurements of this food’s ingredients (${[...srcs].join(', ')}).` };
+        return {
+          amount: `${label}${withCommas(fmtNum(mean, unit))} ${unit}`, confidence: compound === 'Live cultures' ? 'Estimated' : 'Measured', parts, lo, hi, mean, unit, note: notes.size === 1 ? [...notes][0] : undefined, basis: 'ingredients', sources: [...srcs],
+          method: `Average of published measurements of ${table.basis} (${[...srcs].join(', ')}${samples ? `; ${samples.toLocaleString('en-US')} samples` : ''}), scaled to one serving. Published values range from ${range(lo, hi, unit)}; variety, storage and cooking decide where yours falls.`,
+        };
+      }
       return {
         amount: `${label}${range(lo, hi, unit)}`, confidence: 'Estimated', parts, lo, hi, unit, note: notes.size === 1 ? [...notes][0] : undefined, basis: 'ingredients',
         method: `Calculated from published amounts of ${table.basis} in ${parts.length > 1 ? 'each ingredient' : 'this food'}, scaled to one serving. Not measured in this product; variety, ripeness, storage and cooking can move it anywhere in the range.`,

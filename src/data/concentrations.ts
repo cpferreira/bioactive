@@ -4,7 +4,11 @@
 // meant to be replaced by Phenol-Explorer / USDA flavonoid database values on import.
 // Keys are matched against ingredient names in order, so put specific keys first.
 
-export type Conc = { key: string; range: [number, number]; note?: string };
+import GSL from './usda-glucosinolates.json';
+
+// mean: measured or published average per 100 g · src: where the numbers come from (sourced entries count as measured)
+// cooked: true = only for cooked ingredients, false = only for raw ones, unset = either
+export type Conc = { key: string; range: [number, number]; note?: string; mean?: number; src?: string; n?: number; cooked?: boolean };
 export type CompoundTable = { unit: string; basis: string; entries: Conc[]; bands?: Record<'High' | 'Moderate' | 'Low', [number, number]> };
 
 export const CONCENTRATIONS: Record<string, CompoundTable> = {
@@ -34,39 +38,63 @@ export const CONCENTRATIONS: Record<string, CompoundTable> = {
     ],
     bands: { High: [80, 250], Moderate: [20, 80], Low: [2, 20] },
   },
+  // Inulin-type fructans (Van Loo et al. 1995) and galacto-oligosaccharides in legumes (Johnson et al.): the
+  // fiber types ISAPP accepts as prebiotics. Cooked legumes: dry values × 0.38 (cooked weight) × 0.8 (soaking and cooking losses, Njoumi et al. 2019).
   'Prebiotic fiber': {
-    unit: 'g', basis: 'inulin, oligosaccharides, beta-glucan and resistant starch',
+    unit: 'g', basis: 'inulin, oligofructose and galacto-oligosaccharides',
     entries: [
-      { key: 'chicory', range: [35, 47] }, { key: 'jerusalem artichoke', range: [16, 20] }, { key: 'garlic', range: [9, 16] }, { key: 'leek', range: [3, 10] },
-      { key: 'onion', range: [1, 6] }, { key: 'asparagus', range: [2, 3] }, { key: 'barley', range: [3, 8] }, { key: 'oat', range: [3, 5] },
-      { key: 'lentils, dry', range: [1.5, 4] }, { key: 'lentil', range: [0.5, 1.5] }, { key: 'chickpea', range: [0.5, 1.5] }, { key: 'black bean', range: [0.5, 1.5] },
-      { key: 'whole wheat', range: [1, 4] }, { key: 'brown rice', range: [0.5, 1.5] }, { key: 'banana', range: [0.3, 0.7] },
+      { key: 'chicory', range: [35.7, 47.6], mean: 41.6, src: 'Van Loo et al. 1995' }, { key: 'jerusalem artichoke', range: [16, 20], mean: 18, src: 'Van Loo et al. 1995' },
+      { key: 'dandelion', range: [12, 15], mean: 13.5, src: 'Van Loo et al. 1995' }, { key: 'garlic', range: [9, 16], mean: 12.5, src: 'Van Loo et al. 1995' },
+      { key: 'leek', range: [3, 10], mean: 6.5, src: 'Van Loo et al. 1995' }, { key: 'onion', range: [1.1, 7.5], mean: 4.3, src: 'Van Loo et al. 1995' },
+      { key: 'asparagus', range: [2, 3], mean: 2.5, src: 'Van Loo et al. 1995' }, { key: 'whole wheat', range: [1, 4], mean: 2.5, src: 'Van Loo et al. 1995' },
+      { key: 'wheat', range: [1, 4], mean: 2.5, src: 'Van Loo et al. 1995' }, { key: 'barley', range: [0.5, 1], mean: 0.75, src: 'Van Loo et al. 1995' },
+      { key: 'rye', range: [0.5, 1], mean: 0.75, src: 'Van Loo et al. 1995' }, { key: 'banana', range: [0.3, 0.7], mean: 0.5, src: 'Van Loo et al. 1995' },
+      { key: 'lentils, dry', range: [3.6, 4.6], mean: 4.1, src: 'Johnson et al., legume prebiotic carbohydrates' }, { key: 'lentil', range: [1.1, 1.4], mean: 1.25, src: 'Johnson et al. (dry, scaled to cooked)' },
+      { key: 'chickpeas, dry', range: [2.2, 2.8], mean: 2.5, src: 'Njoumi et al. 2019' }, { key: 'chickpea', range: [0.65, 0.85], mean: 0.76, src: 'Njoumi et al. 2019 (dry, scaled to cooked)' },
+      { key: 'black beans, dry', range: [3.0, 3.6], mean: 3.3, src: 'Johnson et al., legume prebiotic carbohydrates' }, { key: 'black bean', range: [0.9, 1.1], mean: 1.0, src: 'Johnson et al. (dry, scaled to cooked)' },
+      { key: 'kidney bean', range: [0.9, 1.1], mean: 1.0, src: 'Johnson et al. (dry, scaled to cooked)' },
     ],
-    bands: { High: [3, 15], Moderate: [1, 3], Low: [0.2, 1] },
   },
+  // Rules, not a database: live bacteria depend on how a product is made and stored (Rezac et al. 2018).
+  // Refrigerated yogurt and cultured dairy with the Live & Active Cultures seal: 10⁸ per g at manufacture (IDFA);
+  // counts fall over shelf life, so the low end follows retail surveys (above 10⁶ per g at end of shelf life).
   'Live cultures': {
     unit: 'CFU', basis: 'live bacteria (colony-forming units)',
     entries: [
-      { key: 'kefir', range: [1e9, 1e11] }, { key: 'kimchi', range: [1e8, 1e11] }, { key: 'yogurt', range: [1e8, 1e11] },
-      { key: 'sauerkraut', range: [1e8, 1e10] }, { key: 'kombucha', range: [1e7, 1e9] }, { key: 'miso', range: [1e6, 1e8] },
+      { key: 'kefir', range: [1e7, 1e11], mean: 1e10, src: 'Rezac et al. 2018 (retail counts)' }, { key: 'yogurt', range: [1e8, 1e10], mean: 1e9, src: 'IDFA Live & Active Cultures seal; Rezac et al. 2018' },
+      { key: 'kimchi', range: [1e9, 1e10], mean: 3e9, src: 'Rezac et al. 2018 (Korean retail)' }, { key: 'sauerkraut', range: [1e5, 1e10], mean: 1e8, src: 'Rezac et al. 2018 (unpasteurized)' },
+      { key: 'tempeh', range: [1e5, 1e11], mean: 1e9, src: 'Rezac et al. 2018' }, { key: 'kombucha', range: [1e8, 1e9], mean: 3e8, src: 'Rezac et al. 2018' },
+      { key: 'miso', range: [1e4, 1e9], mean: 1e6, src: 'Rezac et al. 2018' },
     ],
-    bands: { High: [1e9, 1e11], Moderate: [1e7, 1e9], Low: [1e5, 1e7] },
   },
+  // Glucoraphanin from the USDA and ODS-NIH Database for the Glucosinolate Content of Foods, Release 1.0 (May 2026)
   Sulforaphane: {
     unit: 'mg', basis: 'glucoraphanin, the precursor your body and gut bacteria turn into sulforaphane',
-    entries: [
-      { key: 'broccoli sprout', range: [300, 1000] }, { key: 'broccoli', range: [20, 150] }, { key: 'kale', range: [5, 50] },
-      { key: 'brussels', range: [5, 40] }, { key: 'cabbage', range: [1, 20] }, { key: 'cauliflower', range: [1, 10] },
-    ],
-    bands: { High: [20, 150], Moderate: [5, 20], Low: [0.5, 5] },
+    entries: (GSL as { groups: { key: string; cooked: boolean; mean: number; min: number; max: number; n: number }[] }).groups
+      .filter((g) => !g.cooked || g.n >= 3) // cooked groups with fewer than 3 samples fall back to raw values
+      .map((g) => ({ key: g.key, range: [g.min, g.max] as [number, number], mean: g.mean, n: g.n, cooked: g.cooked ? true : undefined, src: 'USDA Glucosinolate Database 1.0' })),
   },
+  // Food polyamine database (Ali et al., Food & Nutrition Research 2011): mean of the reported country values, mg/kg ÷ 10
   Spermidine: {
     unit: 'mg', basis: 'spermidine',
     entries: [
-      { key: 'wheat germ', range: [15, 35] }, { key: 'soybean', range: [5, 20] }, { key: 'aged cheese', range: [2, 20] }, { key: 'cheddar', range: [2, 20] },
-      { key: 'mushroom', range: [3, 10] }, { key: 'green pea', range: [2, 6] }, { key: 'tofu', range: [1, 8] }, { key: 'broccoli', range: [1, 4] },
+      { key: 'soybean', range: [12.8, 20.7], mean: 16.8, src: 'Ali et al. 2011' }, { key: 'miso', range: [1.2, 1.2], mean: 1.17, src: 'Ali et al. 2011' },
+      { key: 'mushroom', range: [6.2, 13.9], mean: 8.9, src: 'Ali et al. 2011' }, { key: 'aged cheddar', range: [19.7, 20.2], mean: 20.0, src: 'Ali et al. 2011' },
+      { key: 'cheddar', range: [8.1, 20.2], mean: 14.0, src: 'Ali et al. 2011' }, { key: 'blue cheese', range: [2.0, 2.9], mean: 2.2, src: 'Ali et al. 2011' },
+      { key: 'green pea', range: [0.3, 8.8], mean: 5.6, src: 'Ali et al. 2011' }, { key: 'broccoli', range: [1.7, 5.2], mean: 3.4, src: 'Ali et al. 2011' },
+      { key: 'cauliflower', range: [1.7, 4.5], mean: 2.8, src: 'Ali et al. 2011' }, { key: 'corn', range: [0.8, 4.3], mean: 3.2, src: 'Ali et al. 2011' },
+      { key: 'hazelnut', range: [2.1, 2.1], mean: 2.1, src: 'Ali et al. 2011' }, { key: 'whole grain bread', range: [1.0, 2.7], mean: 1.8, src: 'Ali et al. 2011' },
+      { key: 'whole wheat', range: [1.0, 2.7], mean: 1.8, src: 'Ali et al. 2011' }, { key: 'peanut', range: [1.6, 1.6], mean: 1.6, src: 'Ali et al. 2011' },
+      { key: 'spinach', range: [0.1, 2.2], mean: 1.25, src: 'Ali et al. 2011' }, { key: 'potato', range: [0.8, 2.4], mean: 1.3, src: 'Ali et al. 2011' },
+      { key: 'pistachio', range: [1.1, 1.1], mean: 1.1, src: 'Ali et al. 2011' }, { key: 'chicken', range: [0.3, 2.6], mean: 0.9, src: 'Ali et al. 2011' },
+      { key: 'banana', range: [0.4, 1.1], mean: 0.86, src: 'Ali et al. 2011' }, { key: 'lettuce', range: [0.4, 1.0], mean: 0.77, src: 'Ali et al. 2011' },
+      { key: 'brown rice', range: [0.64, 0.64], mean: 0.64, src: 'Ali et al. 2011' }, { key: 'almond', range: [0.6, 0.6], mean: 0.6, src: 'Ali et al. 2011' },
+      { key: 'beef', range: [0.1, 1.9], mean: 0.5, src: 'Ali et al. 2011' }, { key: 'orange', range: [0.04, 1.2], mean: 0.48, src: 'Ali et al. 2011' },
+      { key: 'cashew', range: [0.46, 0.46], mean: 0.46, src: 'Ali et al. 2011' }, { key: 'salmon', range: [0.04, 0.65], mean: 0.4, src: 'Ali et al. 2011' },
+      { key: 'tomato', range: [0.16, 0.36], mean: 0.22, src: 'Ali et al. 2011' }, { key: 'apple', range: [0.1, 0.28], mean: 0.18, src: 'Ali et al. 2011' },
+      { key: 'rice', range: [0.03, 0.16], mean: 0.15, src: 'Ali et al. 2011' }, { key: 'milk', range: [0.02, 0.15], mean: 0.05, src: 'Ali et al. 2011' },
+      { key: 'yogurt', range: [0, 0.13], mean: 0.03, src: 'Ali et al. 2011' }, { key: 'egg', range: [0, 0.02], mean: 0.02, src: 'Ali et al. 2011' },
     ],
-    bands: { High: [5, 30], Moderate: [2, 5], Low: [0.3, 2] },
   },
   Astaxanthin: {
     unit: 'mg', basis: 'astaxanthin',

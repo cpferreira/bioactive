@@ -75,7 +75,7 @@ export function fractionOf(compound: string, e: Estimate): number | null {
   const h = REF[compound];
   if (!h || e.lo == null || e.hi == null) return null;
   if (e.unit === 'CFU') { // live bacteria span orders of magnitude: log scale (10⁶ → 0, 10⁹ → 1)
-    const g = Math.sqrt(Math.max(1, e.lo) * Math.max(1, e.hi));
+    const g = e.mean ?? Math.sqrt(Math.max(1, e.lo) * Math.max(1, e.hi));
     return Math.max(0, Math.min(1, (Math.log10(g) - 6) / 3));
   }
   let mid = e.mean ?? (e.lo + e.hi) / 2;
